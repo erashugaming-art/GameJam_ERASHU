@@ -11,6 +11,8 @@ class UEnemyDefeatWidget : public UUserWidget
 
 public:
     void ActivateDefeatInput();
+    // Turns the defeat screen into the win screen. Call before adding it to the screen.
+    void SetVictory();
 
 protected:
     virtual void NativeOnInitialized() override;
@@ -20,6 +22,10 @@ protected:
 private:
     UFUNCTION() void RestartLevel();
     void RestoreGameplayInput();
+
+    UPROPERTY() TObjectPtr<class UTextBlock> TitleText;
+    UPROPERTY() TObjectPtr<class UTextBlock> RestartText;
+    UPROPERTY() TObjectPtr<class UBorder> ShadeBorder;
 
     EMouseCaptureMode PreviousCaptureMode = EMouseCaptureMode::NoCapture;
     EMouseLockMode PreviousLockMode = EMouseLockMode::DoNotLock;

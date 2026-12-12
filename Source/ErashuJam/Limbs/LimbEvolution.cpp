@@ -22,6 +22,16 @@ bool ULimbManagerComponent::EvolveIfReady()
     {
         return false;
     }
+    if (MaxEvolutions > 0 && EvolutionCount >= MaxEvolutions)
+    {
+        // The evolution that would come next is replaced by whatever listens here (the encounter's boss).
+        if (!bEvolutionLimitReported)
+        {
+            bEvolutionLimitReported = true;
+            OnEvolutionLimitReached.Broadcast();
+        }
+        return false;
+    }
 
     if (bUseEncounterLifeForms)
     {
@@ -40,6 +50,7 @@ bool ULimbManagerComponent::EvolveIfReady()
         ActiveLifeForm = Next;
         FormLevel = static_cast<int32>(Next) + 1;
         PreloadNextEncounterForm();
+        ++EvolutionCount;
         UE_LOG(LogTemp, Display, TEXT("L_NPC life form advanced to %d"), FormLevel);
         return true;
     }
@@ -53,6 +64,7 @@ bool ULimbManagerComponent::EvolveIfReady()
     }
 
     ++FormLevel;
+    ++EvolutionCount;
     UStaticMesh* FormMesh = (FormLevel % 2 != 0 && IsValid(AdvancedTorsoMesh))
         ? AdvancedTorsoMesh.Get() : EvolvedTorsoMesh.Get();
     if (IsValid(FormMesh))
