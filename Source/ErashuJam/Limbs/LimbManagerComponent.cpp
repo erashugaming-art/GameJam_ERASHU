@@ -4,12 +4,16 @@
 #include "LimbUpgradeWidget.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateUser.h"
 #include "GameFramework/Character.h"
@@ -17,9 +21,38 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Text/STextBlock.h"
 
 namespace
 {
+FTransform GetReferenceBoneTransform(const FReferenceSkeleton& Skeleton, int32 Index)
+{
+    FTransform Transform = FTransform::Identity;
+    const auto& Pose = Skeleton.GetRefBonePose();
+    for (; Index != INDEX_NONE; Index = Skeleton.GetParentIndex(Index))
+    {
+        Transform *= Pose[Index];
+    }
+    return Transform;
+}
+
+void UpdateLimbAnimation(USkeletalMeshComponent* Mesh, UAnimSequence* Sequence, float Rate, float StartPhase)
+{
+    if (!IsValid(Mesh) || !IsValid(Sequence))
+    {
+        return;
+    }
+    UAnimSingleNodeInstance* Instance = Mesh->GetSingleNodeInstance();
+    if (!Instance || Instance->GetCurrentAsset() != Sequence)
+    {
+        Mesh->PlayAnimation(Sequence, true);
+        Mesh->SetPosition(Sequence->GetPlayLength() * StartPhase, false);
+    }
+    Mesh->SetPlayRate(Rate);
+}
+
 TArray<FLimbSlotData> MakeTorsoSlots(float Reach, float Height)
 {
     TArray<FLimbSlotData> Slots;
@@ -67,7 +100,8 @@ FText FLimbData::GetAttackRangeText() const
 
 ULimbManagerComponent::ULimbManagerComponent()
 {
-    PrimaryComponentTick.bCanEverTick = false;
+    PrimaryComponentTick.bCanEverTick = true;
+    PrimaryComponentTick.bStartWithTickEnabled = false;
     UpgradeWidgetClass = ULimbUpgradeWidget::StaticClass();
 
     static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -114,19 +148,129 @@ void ULimbManagerComponent::BeginPlay()
     }
     if (Slots.IsEmpty())
     {
-        PrototypeSlots = RegisterPrototypeSlots(GetOwner()->GetRootComponent());
+        USceneComponent* SlotParent = PrototypeSkeletalTorso && PrototypeTorso
+            ? PrototypeTorso.Get() : GetOwner()->GetRootComponent();
+        PrototypeSlots = RegisterPrototypeSlots(SlotParent);
+    }
+    for (const auto& Entry : StartingLimbs)
+    {
+        if (IsValid(Entry.Value))
+        {
+            MountLimb(Entry.Value->Data, Entry.Key, nullptr);
+        }
+    }
+    if (!AttachedLimbs.IsEmpty())
+    {
+        RecalculateCharacterStats();
+    }
+    SetComponentTickEnabled(bEnableKeyboardMovement || (TorsoWalkAnimation && Cast<USkeletalMeshComponent>(PrototypeTorso)));
+    for (int32 Index = 0; Index < StartingPickups.Num(); ++Index)
+    {
+        const ULimbDataAsset* Asset = StartingPickups[Index];
+        if (!IsValid(Asset) || !IsValid(Asset->Data.SkeletalMesh))
+        {
+            continue;
+        }
+        const float Angle = 2.f * PI * Index / StartingPickups.Num();
+        const FVector Center = GetOwner()->GetActorLocation()
+            + FVector(FMath::Cos(Angle), FMath::Sin(Angle), 0.f) * 85.f;
+        const FVector Origin = Asset->Data.SkeletalMesh->GetBounds().Origin;
+        SpawnDroppedLimb(Asset->Data, FTransform(Center - Origin), Center, 8.f);
     }
     if (APawn* Pawn = Cast<APawn>(GetOwner()))
     {
         Pawn->ReceiveControllerChangedDelegate.AddDynamic(this, &ThisClass::HandleControllerChanged);
         SetInputController(GetLocalController());
+        if (APlayerController* Controller = GetLocalController())
+        {
+            SetLimbCountPlayer(Controller->GetLocalPlayer());
+        }
     }
+}
+
+void ULimbManagerComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTick)
+{
+    Super::TickComponent(DeltaTime, TickType, ThisTick);
+    if (bEnableKeyboardMovement)
+    {
+        MoveWithKeyboard();
+    }
+    if (!TorsoWalkAnimation)
+    {
+        return;
+    }
+    const float Speed = GetOwner()->GetVelocity().Size2D();
+    const bool bMoving = Speed > 2.f;
+    int32 Feet = 0;
+    for (const auto& Entry : AttachedLimbs)
+    {
+        Feet += Entry.Value.Data.Type == ELimbType::Arm || Entry.Value.Data.Type == ELimbType::Leg;
+    }
+
+    const float Rate = bMoving ? FMath::Clamp(Speed / FMath::Max(1.f, WalkAnimationSpeed), .35f, 2.2f) : 1.f;
+    UAnimSequence* BodyMotion = Feet <= 1 && TorsoCrawlAnimation ? TorsoCrawlAnimation.Get() : TorsoWalkAnimation.Get();
+    UpdateLimbAnimation(Cast<USkeletalMeshComponent>(PrototypeTorso),
+        bMoving ? BodyMotion : PrototypeTorsoAnimation.Get(), Rate, 0.f);
+    for (const auto& Entry : AttachedLimbs)
+    {
+        const FLimbData& Data = Entry.Value.Data;
+        const bool bHead = Data.Type == ELimbType::Head;
+        const float Phase = bHead || Feet != 4
+            ? static_cast<float>(GetTypeHash(Entry.Key) % 16) / 16.f : 0.f;
+        UAnimSequence* Clip = bMoving && Data.MovingAnimation ? Data.MovingAnimation.Get() : Data.MountedAnimation.Get();
+        USkeletalMeshComponent* Mesh = Cast<USkeletalMeshComponent>(Entry.Value.Mesh);
+        UpdateLimbAnimation(Mesh, Clip, Rate, Phase);
+        if (IsValid(Mesh) && !Data.AttachmentBone.IsNone() && Mesh->DoesSocketExist(Data.AttachmentBone))
+        {
+            const FTransform Anchor = Mesh->GetSocketTransform(Data.AttachmentBone, RTS_Component);
+            Mesh->SetRelativeTransform(Anchor.Inverse() * Data.AttachmentTransform);
+        }
+    }
+}
+
+void ULimbManagerComponent::MoveWithKeyboard()
+{
+    APlayerController* Controller = GetLocalController();
+    APawn* Pawn = Cast<APawn>(GetOwner());
+    if (!Controller || !Pawn || bUpgradeOpen)
+    {
+        bKeyboardMoving = false;
+        return;
+    }
+    const int32 Forward = Controller->IsInputKeyDown(EKeys::W) - Controller->IsInputKeyDown(EKeys::S);
+    const int32 Right = Controller->IsInputKeyDown(EKeys::D) - Controller->IsInputKeyDown(EKeys::A);
+    if (!Forward && !Right)
+    {
+        bKeyboardMoving = false;
+        return;
+    }
+    if (!bKeyboardMoving)
+    {
+        Controller->StopMovement();
+        bKeyboardMoving = true;
+    }
+    FVector ViewLocation;
+    FRotator ViewRotation;
+    Controller->GetPlayerViewPoint(ViewLocation, ViewRotation);
+    const FRotationMatrix CameraYaw(FRotator(0.f, ViewRotation.Yaw, 0.f));
+    const FVector Direction = Forward * CameraYaw.GetUnitAxis(EAxis::X) + Right * CameraYaw.GetUnitAxis(EAxis::Y);
+    Pawn->SetActorRotation(Direction.Rotation());
+    Pawn->AddMovementInput(Direction.GetSafeNormal());
 }
 
 void ULimbManagerComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
     FinishUpgrade(false, NAME_None, false);
+    for (const auto& Entry : DroppedLimbs)
+    {
+        if (IsValid(Entry.Key))
+        {
+            Entry.Key->Destroy();
+        }
+    }
+    DroppedLimbs.Reset();
     SetInputController(nullptr);
+    SetLimbCountPlayer(nullptr);
     if (APawn* Pawn = Cast<APawn>(GetOwner()))
     {
         Pawn->ReceiveControllerChangedDelegate.RemoveDynamic(this, &ThisClass::HandleControllerChanged);
@@ -183,8 +327,30 @@ void ULimbManagerComponent::SetupPrototypeTorso(UStaticMesh* Mesh)
 {
     FLimbData RootVisual;
     RootVisual.StaticMesh = Mesh;
+    RootVisual.SkeletalMesh = PrototypeSkeletalTorso;
     RootVisual.AttachmentTransform = PrototypeTorsoTransform;
+    if (bEnableKeyboardMovement && IsValid(PrototypeSkeletalTorso))
+    {
+        const FReferenceSkeleton& Skeleton = PrototypeSkeletalTorso->GetRefSkeleton();
+        const int32 Head = Skeleton.FindBoneIndex(TEXT("head"));
+        const int32 Tail = Skeleton.FindBoneIndex(TEXT("tail_01"));
+        if (Head != INDEX_NONE && Tail != INDEX_NONE)
+        {
+            const FVector Forward = GetReferenceBoneTransform(Skeleton, Head).GetLocation()
+                - GetReferenceBoneTransform(Skeleton, Tail).GetLocation();
+            const FQuat Align(FVector::UpVector, -FMath::DegreesToRadians(Forward.Rotation().Yaw));
+            RootVisual.AttachmentTransform.ConcatenateRotation(Align);
+        }
+    }
     PrototypeTorso = CreateVisual(RootVisual, GetOwner()->GetRootComponent(), false);
+    if (USkeletalMeshComponent* Skeletal = Cast<USkeletalMeshComponent>(PrototypeTorso))
+    {
+        Skeletal->SetComponentTickEnabled(true);
+        if (IsValid(PrototypeTorsoAnimation))
+        {
+            Skeletal->PlayAnimation(PrototypeTorsoAnimation, true);
+        }
+    }
     HideOriginalBodyMeshes();
 }
 
@@ -223,6 +389,46 @@ void ULimbManagerComponent::HandleControllerChanged(APawn*, AController*, AContr
         FinishUpgrade(false, NAME_None);
     }
     SetInputController(Controller);
+    SetLimbCountPlayer(Controller ? Controller->GetLocalPlayer() : nullptr);
+}
+
+void ULimbManagerComponent::SetLimbCountPlayer(ULocalPlayer* Player)
+{
+    if (LimbCountWidget && LimbCountPlayer.Get() == Player)
+    {
+        return;
+    }
+    if (LimbCountWidget && LimbCountPlayer.IsValid() && LimbCountPlayer->ViewportClient)
+    {
+        LimbCountPlayer->ViewportClient->RemoveViewportWidgetForPlayer(LimbCountPlayer.Get(), LimbCountWidget.ToSharedRef());
+    }
+    LimbCountWidget.Reset();
+    LimbCountPlayer.Reset();
+    if (!bEnablePrototypePickup || !IsValid(Player) || !Player->ViewportClient)
+    {
+        return;
+    }
+    LimbCountPlayer = Player;
+    const TWeakObjectPtr<ULimbManagerComponent> WeakManager(this);
+    LimbCountWidget = SNew(SOverlay).Visibility(EVisibility::HitTestInvisible)
+        + SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(18.f)
+        [
+            SNew(SBorder).Padding(FMargin(12.f, 7.f))
+            [
+                SNew(STextBlock).Text_Lambda([WeakManager]
+                {
+                    const ULimbManagerComponent* Manager = WeakManager.Get();
+                    if (!Manager)
+                    {
+                        return FText::GetEmpty();
+                    }
+                    return FText::Format(NSLOCTEXT("LimbHUD", "Counts", "Kol {0}   Bacak {1}   Kafa {2}   Kuyruk {3}"),
+                        Manager->CountMountedType(ELimbType::Arm), Manager->CountMountedType(ELimbType::Leg),
+                        Manager->CountMountedType(ELimbType::Head), Manager->CountMountedType(ELimbType::Tail));
+                })
+            ]
+        ];
+    Player->ViewportClient->AddViewportWidgetForPlayer(Player, LimbCountWidget.ToSharedRef(), 5);
 }
 
 void ULimbManagerComponent::SetInputController(APlayerController* Controller)
@@ -239,7 +445,7 @@ void ULimbManagerComponent::SetInputController(APlayerController* Controller)
     InputController.Reset();
     if (Controller)
     {
-        if (!CollectionWidget && Controller->GetLocalPlayer() && Controller->GetLocalPlayer()->ViewportClient)
+        if (!bEnablePrototypePickup && !CollectionWidget && Controller->GetLocalPlayer() && Controller->GetLocalPlayer()->ViewportClient)
         {
             CollectionWidget = CreateWidget<ULimbCollectionWidget>(Controller);
             if (CollectionWidget && CollectionWidget->AddToPlayerScreen(60))
@@ -261,6 +467,17 @@ void ULimbManagerComponent::SetInputController(APlayerController* Controller)
                 LimbInput->BindKey(EKeys::L, IE_Pressed, this, &ThisClass::TriggerPrototypeUpgrade).bConsumeInput = false;
             }
 #endif
+            if (bEnablePrototypePickup)
+            {
+                const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five};
+                for (int32 Index = 0; Index < UE_ARRAY_COUNT(Keys); ++Index)
+                {
+                    FInputKeyBinding Binding(FInputChord(Keys[Index]), IE_Pressed);
+                    Binding.KeyDelegate.GetDelegateForManualSet().BindUObject(this, &ThisClass::DropPrototypeSlot, Index);
+                    LimbInput->KeyBindings.Add(MoveTemp(Binding));
+                }
+                LimbInput->BindKey(EKeys::E, IE_Pressed, this, &ThisClass::TriggerPrototypePickup);
+            }
         }
         Controller->PushInputComponent(LimbInput);
         InputController = Controller;
@@ -391,7 +608,8 @@ bool ULimbManagerComponent::IsCompatible(const FLimbData& Data, FName SlotId) co
 
 bool ULimbManagerComponent::CanPlaceUpgradeAt(const FLimbData& Data, FName SlotId) const
 {
-    return CanAttachLimb(Data, SlotId);
+    return CanAttachLimb(Data, SlotId)
+        || (bEnablePrototypePickup && IsSlotOccupied(SlotId) && IsCompatible(Data, SlotId));
 }
 
 TArray<ULimbSlotComponent*> ULimbManagerComponent::GetSlots() const
@@ -413,6 +631,11 @@ TArray<ULimbSlotComponent*> ULimbManagerComponent::GetSlots() const
 
 bool ULimbManagerComponent::BeginLimbUpgrade()
 {
+    return OpenUpgrade(GenerateLimbOptions());
+}
+
+bool ULimbManagerComponent::OpenUpgrade(TArray<FLimbData> NewOptions)
+{
     APlayerController* Controller = GetLocalController();
     ULocalPlayer* LocalPlayer = Controller ? Controller->GetLocalPlayer() : nullptr;
     UGameViewportClient* Viewport = LocalPlayer ? LocalPlayer->ViewportClient : nullptr;
@@ -421,7 +644,7 @@ bool ULimbManagerComponent::BeginLimbUpgrade()
         return false;
     }
 
-    Options = GenerateLimbOptions();
+    Options = MoveTemp(NewOptions);
     if (Options.IsEmpty() && GetAvailableFusion() == ELimbFusion::None)
     {
         return false;
@@ -513,12 +736,21 @@ bool ULimbManagerComponent::ConfirmPlacement()
         return false;
     }
     PreviewMesh = nullptr;
+    if (IsValid(PendingPickup))
+    {
+        DroppedLimbs.Remove(PendingPickup);
+        PendingPickup->Destroy();
+    }
     FinishUpgrade(true, LimbId);
     return true;
 }
 
 bool ULimbManagerComponent::PlaceSelectedLimbInEmptySlot(FName SlotId)
 {
+    if (bEnablePrototypePickup)
+    {
+        return PreviewLimb(SlotId) && ConfirmPlacement();
+    }
     if (!bUpgradeOpen || !Options.IsValidIndex(SelectedOption))
     {
         return false;
@@ -566,6 +798,7 @@ void ULimbManagerComponent::FinishUpgrade(bool bPlaced, FName LimbId, bool bNoti
     }
 
     bUpgradeOpen = false;
+    PendingPickup = nullptr;
     ClearPreview();
     Options.Reset();
     SelectedOption = INDEX_NONE;
@@ -618,13 +851,13 @@ UMeshComponent* ULimbManagerComponent::CreateVisual(const FLimbData& Data, UScen
     UMeshComponent* Visual = nullptr;
     if (IsValid(Data.SkeletalMesh))
     {
-        USkeletalMeshComponent* Skeletal = NewObject<USkeletalMeshComponent>(GetOwner());
+        USkeletalMeshComponent* Skeletal = NewObject<USkeletalMeshComponent>(Parent->GetOwner());
         Skeletal->SetSkeletalMesh(Data.SkeletalMesh);
         Visual = Skeletal;
     }
     else if (IsValid(Data.StaticMesh))
     {
-        UStaticMeshComponent* Static = NewObject<UStaticMeshComponent>(GetOwner());
+        UStaticMeshComponent* Static = NewObject<UStaticMeshComponent>(Parent->GetOwner());
         Static->SetStaticMesh(Data.StaticMesh);
         Static->PrimaryComponentTick.bCanEverTick = false;
         Visual = Static;
@@ -638,7 +871,23 @@ UMeshComponent* ULimbManagerComponent::CreateVisual(const FLimbData& Data, UScen
     Visual->SetCanEverAffectNavigation(false);
     Visual->SetCastShadow(!bPreview);
     Visual->SetupAttachment(Parent);
-    Visual->SetRelativeTransform(Data.AttachmentTransform);
+    FTransform Attachment = Data.AttachmentTransform;
+    if (IsValid(Data.SkeletalMesh) && !Data.AttachmentBone.IsNone())
+    {
+        const FReferenceSkeleton& Reference = Data.SkeletalMesh->GetRefSkeleton();
+        const TArray<FTransform>& RefPose = Reference.GetRefBonePose();
+        int32 Index = Reference.FindBoneIndex(Data.AttachmentBone);
+        if (Index != INDEX_NONE)
+        {
+            FTransform Anchor = RefPose[Index];
+            while ((Index = Reference.GetParentIndex(Index)) != INDEX_NONE)
+            {
+                Anchor *= RefPose[Index];
+            }
+            Attachment = Anchor.Inverse() * Attachment;
+        }
+    }
+    Visual->SetRelativeTransform(Attachment);
     Visual->RegisterComponent();
     Visual->SetComponentTickEnabled(false);
     return Visual;
@@ -646,7 +895,7 @@ UMeshComponent* ULimbManagerComponent::CreateVisual(const FLimbData& Data, UScen
 
 bool ULimbManagerComponent::MountLimb(const FLimbData& Data, FName SlotId, UMeshComponent* ExistingVisual)
 {
-    if (!CanAttachLimb(Data, SlotId))
+    if (ExistingVisual ? !CanPlaceUpgradeAt(Data, SlotId) : !CanAttachLimb(Data, SlotId))
     {
         return false;
     }
@@ -655,11 +904,28 @@ bool ULimbManagerComponent::MountLimb(const FLimbData& Data, FName SlotId, UMesh
     {
         return false;
     }
+    if (const FAttachedLimb* Old = AttachedLimbs.Find(SlotId))
+    {
+        if (!IsValid(Old->Mesh))
+        {
+            return false;
+        }
+        const FBoxSphereBounds Bounds = Old->Mesh->Bounds;
+        if (!SpawnDroppedLimb(Old->Data, Old->Mesh->GetComponentTransform(), Bounds.Origin,
+            FMath::Clamp(Bounds.BoxExtent.Z, 5.f, 22.f)))
+        {
+            return false;
+        }
+        DestroyMountedLimb(SlotId);
+    }
     Visual->SetCastShadow(true);
-    // Skeletal meshes can animate once mounted.
     if (USkeletalMeshComponent* Skeletal = Cast<USkeletalMeshComponent>(Visual))
     {
         Skeletal->SetComponentTickEnabled(true);
+        if (IsValid(Data.MountedAnimation))
+        {
+            Skeletal->PlayAnimation(Data.MountedAnimation, true);
+        }
     }
     FAttachedLimb& Limb = AttachedLimbs.Add(SlotId);
     Limb.Data = Data;
@@ -708,9 +974,103 @@ bool ULimbManagerComponent::RemoveLimb(FName SlotId)
     return true;
 }
 
+void ULimbManagerComponent::DropPrototypeSlot(int32 Index)
+{
+    const TArray<ULimbSlotComponent*> Available = GetSlots();
+    if (Available.IsValidIndex(Index))
+    {
+        DropLimb(Available[Index]->GetRuntimeId());
+    }
+}
+
+void ULimbManagerComponent::TriggerPrototypePickup()
+{
+    PickUpNearestLimb();
+}
+
+bool ULimbManagerComponent::DropLimb(FName SlotId)
+{
+    const FAttachedLimb* Entry = AttachedLimbs.Find(SlotId);
+    if (bUpgradeOpen || !Entry || !IsValid(Entry->Mesh) || !GetWorld())
+    {
+        return false;
+    }
+
+    const FBoxSphereBounds Bounds = Entry->Mesh->Bounds;
+    if (!SpawnDroppedLimb(Entry->Data, Entry->Mesh->GetComponentTransform(), Bounds.Origin,
+        FMath::Clamp(Bounds.BoxExtent.Z, 5.f, 22.f)))
+    {
+        return false;
+    }
+    return RemoveLimb(SlotId);
+}
+
+bool ULimbManagerComponent::SpawnDroppedLimb(const FLimbData& Data, const FTransform& VisualTransform,
+    FVector Center, float Radius)
+{
+    AActor* Drop = GetWorld()->SpawnActor<AActor>();
+    if (!IsValid(Drop))
+    {
+        return false;
+    }
+    USphereComponent* PhysicsRoot = NewObject<USphereComponent>(Drop);
+    Drop->SetRootComponent(PhysicsRoot);
+    PhysicsRoot->SetSphereRadius(Radius);
+    PhysicsRoot->SetCollisionProfileName(TEXT("PhysicsActor"));
+    PhysicsRoot->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+    PhysicsRoot->RegisterComponent();
+    Drop->SetActorLocation(Center);
+
+    UMeshComponent* DroppedVisual = CreateVisual(Data, PhysicsRoot, false);
+    if (!IsValid(DroppedVisual))
+    {
+        Drop->Destroy();
+        return false;
+    }
+    DroppedVisual->SetWorldTransform(VisualTransform);
+    if (USkeletalMeshComponent* Skeletal = Cast<USkeletalMeshComponent>(DroppedVisual))
+    {
+        Skeletal->bPauseAnims = true;
+    }
+    PhysicsRoot->SetSimulatePhysics(true);
+    DroppedLimbs.Add(Drop, Data);
+    return true;
+}
+
+bool ULimbManagerComponent::PickUpNearestLimb()
+{
+    if (bUpgradeOpen)
+    {
+        return false;
+    }
+    AActor* Nearest = nullptr;
+    float DistanceSquared = FMath::Square(175.f);
+    const FLimbData* FoundData = nullptr;
+    for (const auto& Entry : DroppedLimbs)
+    {
+        if (!IsValid(Entry.Key))
+        {
+            continue;
+        }
+        const float Distance = FVector::DistSquared(Entry.Key->GetActorLocation(), GetOwner()->GetActorLocation());
+        if (Distance < DistanceSquared && !GetUpgradeSlots(Entry.Value).IsEmpty())
+        {
+            Nearest = Entry.Key;
+            FoundData = &Entry.Value;
+            DistanceSquared = Distance;
+        }
+    }
+    if (!FoundData || !OpenUpgrade({*FoundData}))
+    {
+        return false;
+    }
+    PendingPickup = Nearest;
+    return SelectLimb(0);
+}
+
 void ULimbManagerComponent::RecalculateCharacterStats()
 {
-    const bool bEvolved = EvolveIfReady();
+    const bool bEvolved = !bEnablePrototypePickup && EvolveIfReady();
     CurrentModifiers = FLimbStats();
     for (const auto& Pair : AttachedLimbs)
     {
@@ -736,6 +1096,14 @@ void ULimbManagerComponent::RecalculateCharacterStats()
         OnFormEvolved.Broadcast(FormLevel);
     }
     OnStatsChanged.Broadcast(CurrentModifiers);
+    const int32 SlotCount = GetSlots().Num();
+    const bool bAllSlotsFilled = SlotCount > 0 && AttachedLimbs.Num() == SlotCount;
+    const bool bJustFilled = bAllSlotsFilled && !bAllSlotsWereFilled;
+    bAllSlotsWereFilled = bAllSlotsFilled;
+    if (bJustFilled)
+    {
+        OnAllSlotsFilled.Broadcast();
+    }
 }
 
 void ULimbManagerComponent::UpdateLegClearance(ACharacter& Character)
@@ -838,6 +1206,14 @@ TArray<FLimbData> ULimbManagerComponent::GenerateLimbOptions() const
     }
 
     TArray<FLimbData> Result;
+    if (bEnablePrototypePickup)
+    {
+        for (const FLimbData* Candidate : Candidates)
+        {
+            Result.Add(*Candidate);
+        }
+        return Result;
+    }
     while (Result.Num() < 3 && !Candidates.IsEmpty())
     {
         double TotalWeight = 0.;

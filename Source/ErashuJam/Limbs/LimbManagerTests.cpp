@@ -55,6 +55,8 @@ bool FAxolotlCombinationsTest::RunTest(const FString& Parameters)
     ACharacter* Character = World->SpawnActor<ACharacter>();
     ULimbManagerComponent* Manager = NewObject<ULimbManagerComponent>(Character);
     Manager->MaxLimbs = 5;
+    // The authored axolotl uses pickup mode; arena mode consumes five parts through evolution.
+    Manager->bEnablePrototypePickup = true;
     Manager->RegisterComponent();
     TArray<FName> SlotIds;
     for (const TCHAR* Part : Parts)

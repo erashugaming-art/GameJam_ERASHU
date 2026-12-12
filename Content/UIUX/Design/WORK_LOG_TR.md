@@ -159,3 +159,10 @@
 - Üst bağlantı yukarıda, omuzlar kendi üst yan yönlerinde, alt bağlantılar aşağıda görsel olarak kontrol edildi. Modelin anatomik solu kameranın sağında görünüyorsa ad ve pin birlikte aynı tarafı izler.
 - Derleme başarılı. Gerçek PIE akışında açı sırası, üst/alt yarım düzlem, geçersiz seçim ve seçilen mount ID'sine gerçek takma doğrulanır. Önceden kaydedilmiş NullRHI otomasyon kapanış sorunu ayrıca raporda korunur.
 - Mesaj yedeği: `/home/eurus/.local/share/erashu-uiux-history/20261212-145712-socket-wheel-alignment/`. Değişiklikler yalnızca üç canlı UI kaynak dosyası ve bu kayıt belgesindedir.
+
+## Main derleme onarımı — 2026-12-12
+
+- Kullanıcı çalışan sürümü main dalına göndermeyi istedi. ee1e5d4 içinde karakter header değişiklikleri gelmiş, semender uygulamasının cpp değişiklikleri birleşimde kaybolmuştu; DropLimb/PickUpNearestLimb/TickComponent için linker hatası vardı.
+- Ekibin 38cb84e commitindeki yalnızca LimbManagerComponent.cpp farkı üç yönlü geri getirildi. Main üzerinde sonradan eklenen GetAttackRangeText, UpdateLegClearance ve ilgili çağrılar korundu. Yeni varlıklar/geçmiş silinmedi; force push kullanılmadı.
+- AxolotlCombinations fixture'ı gerçek aksolotlun toplama moduna ayarlandı; arena evrimi davranışı değiştirilmedi. Derleme başarılı; 6 Editor otomasyon testi, 7.776 aksolotl kombinasyonu ve 11 gerçek oyun akışı kontrolü geçti. Önceden kaydedilmiş Python NullRHI kapanış hatası oyun akışı sonucundan ayrı tutulur.
+- Yedek: /home/eurus/.local/share/erashu-uiux-history/20261212-152252-main-working-repair/. Tema çalışması ayrı PondTheme worktree'sinde, bu onarıma dahil değil. Açık Stable editörü ayrı 86b6c18 sürümünde kalır.
