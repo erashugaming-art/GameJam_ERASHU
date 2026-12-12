@@ -31,6 +31,8 @@ class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
     }
     UFUNCTION(BlueprintPure) int32 GetRadialCount() const;
     UFUNCTION(BlueprintPure) bool CanChooseRadial(int32 Index) const;
+    UFUNCTION(BlueprintPure) FName GetRadialSocket(int32 Index) const;
+    UFUNCTION(BlueprintPure) float GetRadialAngle(int32 Index) const;
     FString GetRadialLabel(int32 Index) const;
     UObject *GetRadialIcon(int32 Index) const;
     bool RadialReducedMotion() const;
@@ -55,6 +57,7 @@ class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
   private:
     UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> RadialIcons;
     TSharedPtr<SErashuLimbWheel> Wheel;
+    TArray<float> SocketAngles;
     int32 RadialStage = 0;
     int32 RadialChoice = INDEX_NONE;
     int32 RadialHover = INDEX_NONE;

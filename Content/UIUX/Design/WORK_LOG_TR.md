@@ -150,3 +150,12 @@
 - Tam işlem/yedek kayıt konumu current-radial.txt ile işaretlenen mesaj klasörüdür. Entegrasyon öncesi kopyalar, güncel dc0309e kaynak tabanı ve son farklar ayrı tutulur; geri alma ekip güncellemelerini kaldırmamalıdır.
 
 - Ek kapanış incelemesi: testin 11 kontrolü geçtikten sonra NullRHI Python editörü kapanışında ICU TextBiDi/FSlateTextLayout temizliğinde invalid pointer oluştu. Aynı güncel dc0309e tabanı, radial kodu tamamen çıkarılıp yeniden derlenerek aynı PIE senaryosunda denendi: 11 kontrol geçti, kapanış aynı invalid pointer hatasıyla sonlandı. Bu mevcut otomasyon kapanış sorunu olarak ayrı kaydedilir; temiz kapanış başarısı iddia edilmez. Test kaynakları ve baseline-pie-shutdown.log yedektedir.
+
+## Soket halkası / model yön eşleştirmesi — 2026-12-12
+
+- Talep: üstteki dilimden alt soket seçilmesi düzeltilecek; seçenekler modelin soket görseliyle aynı yönde olmalı.
+- Runtime UI mount listesi, karakterin gerçek önizleme kamerasındaki soket açılarıyla saat yönünde sıralanır. Dilim merkezleri doğrudan bu açılardır; sınırlar komşu açıların ortasındadır. Fare hit testi de aynı sınırları kullanır.
+- Dilim etiketi/numarası, 1–5 ve numpad seçimi, hover önizleme ve onay aynı mount ID sırasını kullanır. Gameplay'in kendi yuva listesine/datasına yazılmaz. Merkez pinleri numaralandırılır; seçili dilim ve pin arasında çizgi vardır.
+- Üst bağlantı yukarıda, omuzlar kendi üst yan yönlerinde, alt bağlantılar aşağıda görsel olarak kontrol edildi. Modelin anatomik solu kameranın sağında görünüyorsa ad ve pin birlikte aynı tarafı izler.
+- Derleme başarılı. Gerçek PIE akışında açı sırası, üst/alt yarım düzlem, geçersiz seçim ve seçilen mount ID'sine gerçek takma doğrulanır. Önceden kaydedilmiş NullRHI otomasyon kapanış sorunu ayrıca raporda korunur.
+- Mesaj yedeği: `/home/eurus/.local/share/erashu-uiux-history/20261212-145712-socket-wheel-alignment/`. Değişiklikler yalnızca üç canlı UI kaynak dosyası ve bu kayıt belgesindedir.

@@ -48,9 +48,22 @@ class SErashuLimbWheel : public SCompoundWidget
         float R = Radius(G);
         if (V.Size() < R * .47f || V.Size() > R * 1.10f || Count() == 0)
             return INDEX_NONE;
-        float Step = 2 * PI / Count(), A = FMath::Atan2(V.Y, V.X) + PI * .5f + Step * .5f;
-        return FMath::FloorToInt(FMath::Fmod(A + 2 * PI, 2 * PI) / Step) % Count();
+        float Angle = FMath::Atan2(V.Y,V.X);
+        for (int32 I=0; I<Count(); ++I) {
+            float Start,End; Bounds(I,Start,End);
+            float Offset = FMath::Fmod(Angle-Start+4*PI,2*PI);
+            if (Offset <= End-Start) return I;
+        }
+        return INDEX_NONE;
     }
+    void Bounds(int32 I,float &Start,float &End) const {
+        const int32 N=Count();
+        float A=Owner->GetRadialAngle(I);
+        float Prev=Owner->GetRadialAngle((I+N-1)%N)-(I==0?2*PI:0);
+        float Next=Owner->GetRadialAngle((I+1)%N)+(I==N-1?2*PI:0);
+        Start=(Prev+A)*.5f; End=(A+Next)*.5f;
+    }
+
     virtual void Tick(const FGeometry &G, double T, float D) override
     {
         SCompoundWidget::Tick(G, T, D);
@@ -159,7 +172,6 @@ class SErashuLimbWheel : public SCompoundWidget
             Radius(G) *
             FMath::Lerp(.97f, 1.f, (Owner->RadialReducedMotion() ? 1.f : FMath::Clamp(Transition / .16f, 0.f, 1.f)));
         float In = FMath::Clamp(Age / .22f, 0.f, 1.f);
-        float Step = 2 * PI / FMath::Max(1, Count());
         FSlateDrawElement::MakeBox(O, B, G.ToPaintGeometry(), FCoreStyle::Get().GetBrush("WhiteBrush"),
                                    ESlateDrawEffect::None, FLinearColor(.012, .022, .024, .65 * In));
         Arc(O, G, B + 1, C, 0, R * .455f, 0, 2 * PI, FLinearColor(.025, .047, .05, .94 * In));
@@ -171,7 +183,7 @@ class SErashuLimbWheel : public SCompoundWidget
         {
             bool Valid = Owner->CanChooseRadial(I);
             bool Active = I == Hover;
-            float A = -PI * .5f + I * Step - Step * .5f + .018f, Beta = A + Step - .036f;
+            float A, Beta; Bounds(I,A,Beta); A+=.018f; Beta-=.018f;
             FLinearColor Fill = Active ? (Valid ? FLinearColor(.15, .38, .36, .96) : FLinearColor(.30, .12, .12, .95))
                                        : FLinearColor(.035, .067, .074, .90);
             float Highlight = Highlights.IsValidIndex(I) ? Highlights[I] : 0;
@@ -180,7 +192,7 @@ class SErashuLimbWheel : public SCompoundWidget
             Arc(O, G, B + 3, C, R * .49f, R * (1.f + .035f * Highlight), A, Beta, Fill);
             Arc(O, G, B + 4, C, R * 1.045f, R * 1.053f, A, Beta,
                 Active ? FLinearColor(.88, .73, .43, In) : FLinearColor(.40, .47, .46, .55));
-            float T = -PI * .5f + I * Step;
+            float T = Owner->GetRadialAngle(I);
             auto P = C + FVector2D(FMath::Cos(T), FMath::Sin(T)) * R * .75f;
             if (auto *Icon = Owner->GetRadialIcon(I))
             {
@@ -209,6 +221,12 @@ class SErashuLimbWheel : public SCompoundWidget
                 {
                     Arc(O, G, B + 6, P, 3, Hover == I ? 9 : 6, 0, 2 * PI,
                         Hover == I ? FLinearColor(1, .79, .36) : FLinearColor(.42, .79, .74));
+                    Label(O,G,B+7,P+FVector2D(0,-14),FString::FromInt(I+1),11,FLinearColor(.90,.85,.66));
+                    if (Hover==I) {
+                        float Angle=Owner->GetRadialAngle(I);
+                        TArray<FVector2D> Points={P,C+FVector2D(FMath::Cos(Angle),FMath::Sin(Angle))*R*.49f};
+                        FSlateDrawElement::MakeLines(O,B+6,G.ToPaintGeometry(),Points,ESlateDrawEffect::None,FLinearColor(.9,.73,.4,.8),true,1.5f);
+                    }
                 }
             }
         }

@@ -230,6 +230,22 @@ TSharedRef<SWidget> UErashuLiveLimbWidget::RebuildWidget()
     }
     if (Assembly->Preview)
         Assembly->Preview->Zoom(3);
+    // One clockwise presentation order from the actual camera projection, shared by labels,
+    // pointer hit regions, keyboard numbers and placement. Gameplay slot order stays untouched.
+    auto ScreenAngle = [this](const FErashuMountDefinition &Mount) {
+        bool Visible = false;
+        FVector2D Direction = Assembly->Preview->ProjectMount(Mount.Id, FVector2D(1), Visible) - FVector2D(.5);
+        return FMath::Fmod(FMath::Atan2(Direction.Y, Direction.X) + PI * .5f + 2 * PI, 2 * PI);
+    };
+    if (Assembly->Preview && Assembly->SessionDefinition) {
+        auto &Mounts = Assembly->SessionDefinition->Mounts;
+        Mounts.Sort([&](const auto &A, const auto &B) { return ScreenAngle(A) < ScreenAngle(B); });
+        SocketAngles.Empty();
+        for (int32 I=0; I<Mounts.Num(); ++I) {
+            SocketAngles.Add(ScreenAngle(Mounts[I]) - PI*.5f);
+            Mounts[I].Label = FText::FromString(FString::Printf(TEXT("%d · %s"),I+1,*Live::SlotName(Mounts[I].Id).ToString()));
+        }
+    }
     SAssignNew(Wheel, SErashuLimbWheel).Owner(this);
     return Wheel.ToSharedRef();
 }
@@ -301,6 +317,16 @@ int32 UErashuLiveLimbWidget::GetRadialCount() const
     if (RadialChoice == Manager->GetCurrentOptions().Num())
         return 1;
     return Assembly->SessionDefinition ? Assembly->SessionDefinition->Mounts.Num() : 0;
+}
+FName UErashuLiveLimbWidget::GetRadialSocket(int32 I) const
+{
+    return Assembly && Assembly->SessionDefinition && Assembly->SessionDefinition->Mounts.IsValidIndex(I)
+        ? Assembly->SessionDefinition->Mounts[I].Id : NAME_None;
+}
+float UErashuLiveLimbWidget::GetRadialAngle(int32 I) const
+{
+    if (RadialStage == 1 && GetRadialCount() == SocketAngles.Num() && SocketAngles.IsValidIndex(I)) return SocketAngles[I];
+    return -PI*.5f + I*2*PI/FMath::Max(1,GetRadialCount());
 }
 bool UErashuLiveLimbWidget::CanChooseRadial(int32 I) const
 {
