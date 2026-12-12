@@ -121,6 +121,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
     bool bSpawnBossAtStart = false;
 
+    // Test kısayolu: I tuşu boss aşamasını hemen başlatır.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
+    bool bBossDebugKey = true;
+
     // Empty uses Enemy Class. A Pond Boss component is added when the class has none.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
     TSoftClassPtr<ACharacter> BossClass;
@@ -217,6 +221,7 @@ private:
     bool bPlayerDefeated = false;
     bool bOwnsEncounter = false;
     bool bBossPhase = false;
+    bool bBossKeyBound = false;
     bool bEncounterWon = false;
     FTimerHandle BossTimer;
     FTimerHandle VictoryTimer;

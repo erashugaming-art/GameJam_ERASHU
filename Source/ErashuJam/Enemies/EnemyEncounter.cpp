@@ -11,6 +11,7 @@
 #include "PondBossComponent.h"
 #include "GameFramework/Controller.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
@@ -227,6 +228,15 @@ bool AEnemyEncounter::ConnectPlayer()
     ArenaVision->Start(*this, *PC, *Target, PlayerLimbs.Get(), VisionSettings);
     HandleUpgradeChanged();
     OnProgressChanged.Broadcast(Level, Experience, RequiredExperience());
+    if (bBossDebugKey && !bBossKeyBound)
+    {
+        EnableInput(PC);
+        if (InputComponent)
+        {
+            InputComponent->BindKey(EKeys::I, IE_Pressed, this, &ThisClass::StartBossPhase);
+            bBossKeyBound = true;
+        }
+    }
     if (bSpawnBossAtStart)
     {
         StartBossPhase();
