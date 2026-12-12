@@ -249,3 +249,9 @@
 - Aktarılan fark sekiz UI/bağlantı dosyasıyla sınırlıdır. Geri alma için bu aktarım commit'i main üzerinde revert edilebilir; kaynak fark yedeği /home/eurus/.local/share/erashu-uiux-history/20261213-main-common-integration.patch konumunda tutulur.
 - UE 5.8.4 denemesinde UI kaynakları derlendi. Tam proje derlemesi, origin/main'de zaten bulunan PondSpawnData.cpp içindeki VisualMesh, LoopAnimation ve AttackAnimation alanlarının FEncounterEnemyVariant tipinde bulunmaması nedeniyle durdu. Bu ekip dosyalarına dokunulmadı.
 - Push öncesi origin/main c675083'e ilerledi; gelen menü müziği asset commit'i bu UI aktarımının tabanına alındı.
+
+## Main editör derleme onarımı — 2026-12-13
+
+- Main cb1b03f derlemesi, PondSpawnData.cpp içindeki VisualMesh/LoopAnimation/AttackAnimation alanlarının FEncounterEnemyVariant yapısında bulunmaması ve LimbManagerComponent.cpp içindeki FKey döngü kopyasının -Werror sayılması nedeniyle duruyordu.
+- Eksik üç soft referans FEncounterEnemyVariant sonuna eklendi; mevcut konumsal başlatıcılar ve ekip verileri korundu. FKey döngüsü const referansla değiştirildi; çalışma davranışı değiştirilmedi.
+- UE 5.8.4 Linux Development Editor tam derlemesi başarılı. Değişiklikler yalnızca bu iki kaynak dosyası ve bu kayıttadır; geri alma için onarım commit'i revert edilebilir.

@@ -5,7 +5,9 @@
 #include "PondSpawnData.generated.h"
 
 class ACharacter;
+class UAnimationAsset;
 class UNiagaraSystem;
+class USkeletalMesh;
 class UStaticMesh;
 
 UENUM(BlueprintType)
@@ -42,6 +44,9 @@ struct FEncounterEnemyVariant
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") FVector MarkerScale = FVector(.4f);
     // Higher values shorten the melee windup and cooldown. Kept last so positional initializers stay valid.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy", meta=(ClampMin="0.1")) float AttackSpeedScale = 1.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TSoftObjectPtr<USkeletalMesh> VisualMesh;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TSoftObjectPtr<UAnimationAsset> LoopAnimation;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TSoftObjectPtr<UAnimationAsset> AttackAnimation;
 };
 
 USTRUCT(BlueprintType)
