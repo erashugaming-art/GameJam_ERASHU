@@ -53,7 +53,7 @@ AErashuAnatomyPreview::AErashuAnatomyPreview()
 void AErashuAnatomyPreview::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (IsHidden())
+    if (IsHidden() || bSocketInspection)
         return;
     const double Now = FPlatformTime::Seconds();
     const double Elapsed = Now - LastPreviewFrame;
@@ -288,6 +288,8 @@ FVector2D AErashuAnatomyPreview::ProjectMount(FName Id, FVector2D Size, bool &Vi
 {
     FVector P = Capture->GetComponentTransform().InverseTransformPosition(GetMountPosition(Id));
     Visible = P.X > 1;
+    if(Capture->ProjectionType==ECameraProjectionMode::Orthographic)
+        return FVector2D((.5f+P.Y/Capture->OrthoWidth)*Size.X,(.5f-P.Z/Capture->OrthoWidth)*Size.Y);
     float T = FMath::Tan(FMath::DegreesToRadians(Capture->FOVAngle * .5f));
     return FVector2D((.5f + P.Y / (2 * FMath::Max(P.X, 1.) * T)) * Size.X,
                      (.5f - P.Z / (2 * FMath::Max(P.X, 1.) * T)) * Size.Y);
@@ -392,4 +394,21 @@ void AErashuAnatomyPreview::HideSnapshotPart(FName SourceComponent)
     if (auto *Part = SnapshotByName.Find(SourceComponent))
         if (*Part)
             (*Part)->SetVisibility(false);
+}
+
+void AErashuAnatomyPreview::SetSocketInspectionView(bool bRear)
+{
+    bSocketInspection=true;
+    Capture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
+    DisplayRoot->SetRelativeRotation(FRotator::ZeroRotator);
+    FBox Bounds(ForceInit);
+    for(const auto& Item:SnapshotComponents)if(const auto* Mesh=Cast<UMeshComponent>(Item.Get()))Bounds+=Mesh->CalcBounds(Mesh->GetComponentTransform()).GetBox();
+    if(Definition)for(const auto& Mount:Definition->Mounts)Bounds+=GetMountPosition(Mount.Id);
+    if(!Bounds.IsValid)Bounds=FBox(GetActorLocation()+FVector(-50,-50,50),GetActorLocation()+FVector(50,50,150));
+    const FVector Center=Bounds.GetCenter(),Extent=Bounds.GetExtent();
+    Capture->ProjectionType=ECameraProjectionMode::Orthographic;
+    Capture->OrthoWidth=FMath::Max(140.f,float(bRear?FMath::Max(Extent.Y,Extent.Z):FMath::Max(Extent.X,Extent.Y))*2.8f);
+    Capture->SetWorldLocation(Center+(bRear?FVector(-Extent.X-600,0,0):FVector(0,0,Extent.Z+600)));
+    Capture->SetWorldRotation(bRear?FRotator::ZeroRotator:FRotator(-90,0,0));
+    Render();
 }

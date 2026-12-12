@@ -177,3 +177,81 @@
 - İzolasyon: Main onarımı 8dda85d ile ayrı yapıldı. Tema çalışması PondTheme worktree'sinde tamamlandı; Stable 86b6c18 kopyası korunur. Tema yeni native varlıkları mevcut CookDependencies listesiyle erişilebilir; Windows/Shipping testi yapılmadı.
 - Linux Development Editor derlemesi başarılı. Eski arena için 11 gerçek oyun akışı kontrolü, yeni aksolotl leveli için menü/katalog/iki seçim/dolu sokete gerçek takma kontrolleri geçti. GPU ekran görüntüleri gerçek oyunda RenderOffscreen + shot showui ile alındı; açık Stable editörüne dokunmadan görsel kontrol yapıldı. Önceden kaydedilmiş NullRHI Python kapanış sorunu işlevsel sonuçlardan ayrı tutulur.
 - Mesaj yedeği: /home/eurus/.local/share/erashu-uiux-history/20261212-150649-pond-theme/. Kullanım: Content/UIUX/PondTheme/README_TR.md.
+
+## Uzuv bilgi kartları ve ayrık soket haritası — 2026-12-12
+
+- Taban: kullanıcının seçtiği 41e62afcac3aad4e7d9b3fc12f30856c043ff554; çalışma branch'i ui/limb-cards-socket-view. Main değişmedi.
+- İlk seçim ekranı gerçek uzuv adı, ikon, açıklama, tür ve mevcut oyun verilerinden alınan özellik değerleriyle bilgi kartlarına dönüştürüldü. İkinci seçim mevcut oyun API'si üzerinden sokete takar; iki seçimli akış korunur.
+- Soket ekranı yatay canlılarda ortografik kuşbakışı, dikey canlılarda sırttan görünür. Yalnızca önizleme kopyasının animasyonu sabitlenir. Ayrık numaralı pinler ve büyük soket etiketleri gerçek model bağlantılarına çizgilerle eşlenir. Aktif pin ve etiketi kırmızıdır.
+- Fare ve 1–9/0 kısayolları; Esc/sağ tık geri. Geçersiz soketler oyun kurallarına göre devre dışıdır. Ekran geçişleri delegate ile yenilenir.
+- Mesaj öncesi altı dosyanın yedeği: /home/eurus/.local/share/erashu-uiux-history/20261212-200623-limb-cards-sockets/. Gameplay, level, model ve Config dosyaları değiştirilmedi.
+- Linux Development Editor derlemesi başarılı. GPU testinde gerçek uzuv seçenekleriyle kart → soket → takma → oyuna dönme kontrolleri geçti. Bu katalog testinin yalnızca kaydedilmeyen oyun işleminde manual campaign bayrağı kapatıldı; level ve ayarlar diske yazılmadı. NullRHI PIE denemesi ilk menüden çıkışta pause doğrulamasına takıldı ve editör kapanırken eski bellek hatası görüldü; tam test paketi geçmiş sayılmadı. Yengeç/dikey canlılar ve Windows henüz çalıştırılarak doğrulanmadı. Yeni ekran için ayrıca envanter sistemi eklenmedi.
+
+## Nokta ile duraklatma — 2026-12-12
+
+- Kullanıcının talebiyle . (Period) duraklat/devam et kısayolu eklendi. Oyun veya duraklatma sayfasında çalışır; uzuv seçimi ve ayar/tuş atama ekranlarında devreye girmez. Basılı tutma tekrarları yeniden geçiş yapmaz.
+- UI-only duraklatma ekranında da çalışması için yerel oyuncu ve oyun viewport odağıyla sınırlı Slate giriş işlemcisi kullanılır. Oyun kapanırken kaldırılır. Esc ve mevcut tuş atamaları korunur.
+- L için karakter seviyesi / canlı formu / harita ayrımı kullanıcıya soruldu; cevap gelene kadar mevcut L davranışı değiştirilmedi.
+- Mesaj yedeği: /home/eurus/.local/share/erashu-uiux-history/20261212-203028-quick-keys/. Önceki uzuv kartı çalışması korunur. Gameplay, level ve Config dosyaları değişmedi.
+
+## L ile bir seviye artırma — 2026-12-12
+
+- Kullanıcı L kısayolunun karakter seviyesini artırmasını netleştirdi. Development sürümünde odak oyun viewport'undayken L tek basışta gerçek Encounter seviyesini +1 artırır; XP korunur, normal Pulse/PendingUpgrades akışı uzuv seçimini açar. Harita veya canlı formu değiştirilmez.
+- Giriş işlemcisi L'yi mevcut Assembly kısayolundan önce tüketir. Basılı tutma tekrarları, menü, duraklatma, aktif uzuv seçimi ve Ctrl/Alt/Command kombinasyonları seviye artırmaz. Nokta duraklat/devam et kısayolu korunur. Shipping'de geliştirme kısayolu çalışmaz.
+- EnemyEncounter'a küçük DebugAdvanceLevel API'si eklendi; normal düşman ölümü, XP hesabı, level/asset/Config dosyaları değiştirilmedi. Seviye sistemi olmayan L_Semender bölümüne encounter veya düşman eklenmez; bu durumda HUD durumu açıklar.
+- Linux Development Editor derlemesi ve L_UIUX_LiveIntegration üzerinde başsız gerçek oyun kontrolü başarılı: ana menüde engelleme, bir seviye artışı/XP koruma, normal uzuv ekranının açılması, seçimde ve pause ekranında engelleme, devamdan sonra ikinci artış. Fiziksel klavye olayı ayrıca otomatik enjekte edilmedi.
+- Bu mesaja özel yedek: /home/eurus/.local/share/erashu-uiux-history/20261212-203356-L-level-up/. before/ önceki dosyaları, after/ sonraki dosyaları, doğrulama kayıtları test sonucunu içerir. Main değiştirilmedi, push yapılmadı.
+
+## Yüzen uzuv kartları ve hizalı dairesel soket seçimi — 2026-12-12
+
+- Kullanıcının düzeltmesine göre tam sayfa kart kataloğu ve kenarlarda kutulu soket haritası kaldırıldı. Oyun durduğunda gerçek oyun görüntüsü arka planda bulanık kalır; ortadaki kompakt bilgi kartları kısa, sıralı düşüş ve belirme animasyonuyla açılır. Azaltılmış hareket ayarı animasyonu kapatır.
+- İkinci ekran tekrar merkezinde karakter olan dairesel dilimlerdir. Mevcut kuşbakışı/sırttan kamera korunur. Soketlerin açıları önizlemedeki gerçek projeksiyondan hesaplanır; tüm soketleri eşit aralıklarla dağıtan fallback kaldırıldı. Dilim sınırları komşu soket yönlerinin ortasından geçer; numara, hit alanı, soket kimliği ve gerçek takma aynı sıralamayı kullanır. Yazılar dilim içinde ortalanır.
+- Aktif uygun dilim kırmızıya döner; aynı soketin model üstündeki pini kırmızı, beyaz çevreli gösterilir ve dilimden o pine çizgi çekilir. Küçük nötr pinler diğer konumları gösterir.
+- L_NPC üzerinde gerçek level-up → kart → dairesel soket → takma → oyuna dönme kontrolü geçti. Fiziksel fareyle Sağ ön dilimine gelinerek doğru pin/çizgi/kırmızı vurgu ekran görüntüsünde kontrol edildi. Mevcut L ve . kısayolları, oyun API'leri, level, model ve Config dosyaları bu düzeltmede değiştirilmedi.
+- Linux Development Editor derlemesi başarılı. Bu mesaj öncesi UI dosyalarının yedeği: /home/eurus/.local/share/erashu-uiux-history/20261212-204824-floating-cards-radial/. Son düzen için ekran görüntüleri ve doğrulama sonucu bu klasöre arşivlenir. Main/push işlemi yapılmadı.
+
+## Sağ alt uzuv HUD düzeni — 2026-12-12
+
+- Kullanıcının geri bildirimiyle büyük 512×145 uzuv paneli 350×86 kompakt şeride indirildi. Boş durumda yalnızca 182×55 “UZUV 0/5” etiketi görünür; boş yuva ikonları ve uzun tür sayaçları gizlenir. Uzuv takıldığında kısa takılı/toplam bilgisi ve yalnızca takılı parçaların ikonları görünür.
+- L_NPC gerçek oyun görüntüsünde boş durum görsel olarak kontrol edildi; Linux Development Editor derlemesi başarılı. Takılı ikonların son görünümü ayrı GPU ekran görüntüsüyle doğrulanmadı. Sağlık, XP, seçim akışı ve level dosyaları değiştirilmedi.
+- Bu mesaja özel önce/sonra yedeği: /home/eurus/.local/share/erashu-uiux-history/20261212-210215-compact-hud/. Geri alma için after.json ile güncel SHA256 karşılaştırılır; yalnızca eşleşen dosyalar before/ kopyasından döndürülür.
+
+## Kompakt HUD, ayrı stat paneli ve evrim onayı — 2026-12-12
+
+- Sağ alt boş uzuv etiketi 136×44, takılı parça şeridi 278×69 tasarım boyutuna indirildi; yazı ve ikon alanları buna göre yerleştirildi. Sağlık paneli genişletildi, yazı boyutu ve sayı aralığı ayarlandı. L_NPC GPU kontrolünde “KRİTİK CAN 20/100” çakışmadan göründü.
+- Uzuv kartlarındaki stat satırı kaldırıldı. Kartların altında ayrı stat paneli, üzerine gelinen kartın gerçek hasar/hız/can/menzil/saldırı hızı değerlerini gösterir. L_NPC üzerinde kartlar ve panelin çakışmadığı ekran görüntüsüyle doğrulandı.
+- Mevcut kanat/ejder kanadı birleşimi seçildiğinde tam ekran olmayan evrim paneli açılır. Gereken birleşim açıklaması ve sonuç uzvunun gerçek statları gösterilir; onay mevcut ConfirmFusion oyun API'sini kullanır, geri düğmesi kartlara döner. Birleşim koşulu oluşan oyun durumu ayrı GPU görüntüsüyle test edilmedi; normal oyun menüsü ve derleme doğrulandı.
+- Yedek: /home/eurus/.local/share/erashu-uiux-history/20261212-211550-hud-stats-evolution/. Level, model ve Config dosyaları bu çalışmada değiştirilmedi. Main/push yapılmadı.
+
+## Kart bonusu ve karakter toplam statları — 2026-12-12
+
+- Kullanıcının düzeltmesine göre her uzuv kartı kendi hasar/hız/can/menzil/saldırı hızı katkısını gösterir. Ayrı panel karakterin mevcut toplamını gösterir; kartın üstüne gelince ilk uygun soketteki olası toplamı hesaplar. Dolu sokette eski uzvun statları düşülür. Son soket ikinci ekranda seçildiği için önizleme başlığı bunu açıkça belirtir.
+- Toplam hasar ve saldırı hızı mevcut Encounter temel değerleriyle, menzil Encounter temel menziliyle, hız CharacterMovement MaxWalkSpeed ile, azami can Health bileşeniyle hesaplanır. Var olan oyun stat API'leri kullanılır; gameplay hesapları değişmedi.
+- L_NPC GPU kontrolünde Kafa kartındaki Menzil +50, toplam menzili 420→470 gösterdi; derleme başarılı. Takma/soket seçimi önceki sürümdeki gibi çalışır.
+- Mesaj öncesi yedek: /home/eurus/.local/share/erashu-uiux-history/20261212-212457-total-stats/. Main ve level dosyaları değiştirilmedi.
+
+## Beş uzuv sonrası vücut evrimi ekranı — 2026-12-12
+
+- Beşinci uzuv takılınca mevcut OnFormEvolved olayı ayrı, tam ekran olmayan evrim panelini açar. Yeni form adı ve karakterin toplam statları gösterilir; Devam düğmesi oyunu sürdürür.
+- L_NPC gerçek oyun akışında beş uzuv takılması, panelin açılıp oyunu durdurması ve Devam ile oyuna dönmesi doğrulandı. Linux Development Editor derlemesi başarılıydı.
+- Önceki durum yedeği: /home/eurus/.local/share/erashu-uiux-history/20261212-213246-body-evolution-screen/. Bu sürüm a36ad47 commitinde fork/ui/limb-cards-socket-view dalına kaydedildi.
+
+## Güncel main üzerine UI uyarlaması — 2026-12-13
+
+- Taban: origin/main c297762. Ayrı çalışma ağacı /home/eurus/Documents/GameJam_ERASHU_UI_Main ve dal ui/main-common-integration kullanıldı; main dalının dosyaları değiştirilmedi.
+- a36ad47 içindeki UI değişiklikleri taşındı. CommonUI önizleme sınıfında main'in FitVisibleMeshes ayarı ile soket inceleme bayrağı birlikte korundu. LiveUI EndPlay içinde main'in RemoveStartupCover temizliği ve evrim paneli temizliği birlikte çalışır.
+- Eski UI dalını doğrudan main ile birleştirme denemesinde ikili varlıklar ve gameplay dosyaları çakışıyordu; bu dal yalnızca son UI commitinin sekiz dosyalık farkını taşır. Geri almak için bu dalda uyarlama commitini revert etmek yeterlidir.
+- UE 5.8.4 Linux Editor derlemesinde ErashuPreview.cpp, ErashuLiveUI.cpp, EnemyEncounter.cpp ve UI modülü derlendi. Tam derleme, origin/main'de önceden bulunan LimbManagerComponent.cpp:561 satırındaki const FKey kopyası -Werror ile hata sayıldığı için durdu; bu gameplay dosyası değiştirilmedi.
+
+## Ekip main dalına UI aktarımı — 2026-12-13
+
+- Kullanıcının isteğiyle origin/main 9177c96 üzerine 3d4ff05 UI farkı ayrı /home/eurus/Documents/GameJam_ERASHU_MainPush çalışma ağacında uygulandı. Git metin ya da ikili çakışma bildirmedi; mevcut boss, düşman ve menü müziği değişiklikleri korundu.
+- Aktarılan fark sekiz UI/bağlantı dosyasıyla sınırlıdır. Geri alma için bu aktarım commit'i main üzerinde revert edilebilir; kaynak fark yedeği /home/eurus/.local/share/erashu-uiux-history/20261213-main-common-integration.patch konumunda tutulur.
+- UE 5.8.4 denemesinde UI kaynakları derlendi. Tam proje derlemesi, origin/main'de zaten bulunan PondSpawnData.cpp içindeki VisualMesh, LoopAnimation ve AttackAnimation alanlarının FEncounterEnemyVariant tipinde bulunmaması nedeniyle durdu. Bu ekip dosyalarına dokunulmadı.
+- Push öncesi origin/main c675083'e ilerledi; gelen menü müziği asset commit'i bu UI aktarımının tabanına alındı.
+
+## Main editör derleme onarımı — 2026-12-13
+
+- Main cb1b03f derlemesi, PondSpawnData.cpp içindeki VisualMesh/LoopAnimation/AttackAnimation alanlarının FEncounterEnemyVariant yapısında bulunmaması ve LimbManagerComponent.cpp içindeki FKey döngü kopyasının -Werror sayılması nedeniyle duruyordu.
+- Eksik üç soft referans FEncounterEnemyVariant sonuna eklendi; mevcut konumsal başlatıcılar ve ekip verileri korundu. FKey döngüsü const referansla değiştirildi; çalışma davranışı değiştirilmedi.
+- UE 5.8.4 Linux Development Editor tam derlemesi başarılı. Değişiklikler yalnızca bu iki kaynak dosyası ve bu kayıttadır; geri alma için onarım commit'i revert edilebilir.

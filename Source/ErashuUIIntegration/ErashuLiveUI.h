@@ -35,6 +35,16 @@ class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
     UFUNCTION(BlueprintPure) bool CanChooseRadial(int32 Index) const;
     UFUNCTION(BlueprintPure) FName GetRadialSocket(int32 Index) const;
     UFUNCTION(BlueprintPure) float GetRadialAngle(int32 Index) const;
+    FSimpleDelegate OnSelectionPresentationChanged;
+    FString GetLimbCardDescription(int32 Index) const;
+    FString GetLimbCardStats(int32 Index) const;
+    FString GetCharacterStatsDisplay(int32 HoverIndex) const;
+    int32 GetHoveredCardIndex() const { return RadialHover; }
+    int32 GetFusionChoiceIndex() const;
+    FString GetLimbCardType(int32 Index) const;
+    FString GetSocketStatus(int32 Index) const;
+    FString GetSelectedLimbName() const;
+    bool IsRearSocketView() const { return bRearSocketView; }
     FString GetRadialLabel(int32 Index) const;
     UObject *GetRadialIcon(int32 Index) const;
     bool RadialReducedMotion() const;
@@ -60,6 +70,7 @@ class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
     UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> RadialIcons;
     TSharedPtr<SErashuLimbWheel> Wheel;
     TArray<float> SocketAngles;
+    bool bRearSocketView=false;
     int32 RadialStage = 0;
     int32 RadialChoice = INDEX_NONE;
     int32 RadialHover = INDEX_NONE;
@@ -70,6 +81,12 @@ class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
     float FocusDelay = .15f;
     bool Commit(const TMap<FName, FName> &Draft, FText &Error);
 };
+UCLASS()
+class ERASHUUIINTEGRATION_API UErashuFormEvolutionWidget : public UUserWidget
+{
+    GENERATED_BODY()
+};
+
 UCLASS()
 class ERASHUUIINTEGRATION_API AErashuLiveUI : public AActor
 {
@@ -84,8 +101,10 @@ class ERASHUUIINTEGRATION_API AErashuLiveUI : public AActor
     {
         return Overlay;
     }
+    bool HandleLiveShortcut(const FKeyEvent &Event);
     UFUNCTION(BlueprintCallable) void OpenPause();
     UFUNCTION(BlueprintCallable) void OpenUpgrade();
+    UFUNCTION(BlueprintCallable, meta=(DevelopmentOnly)) bool QuickLevelUp();
     UFUNCTION(BlueprintCallable) void StartRun();
     UFUNCTION(BlueprintPure) bool HasRuntimeRemap(FKey Original, FKey Remapped) const;
     UFUNCTION(BlueprintPure) bool IsConnected() const
@@ -99,11 +118,14 @@ class ERASHUUIINTEGRATION_API AErashuLiveUI : public AActor
     TWeakObjectPtr<APawn> Pawn;
     TWeakObjectPtr<ULimbManagerComponent> Limbs;
     TWeakObjectPtr<AEnemyEncounter> Encounter;
+    TSharedPtr<IInputProcessor> LiveShortcutInput;
     UPROPERTY() TObjectPtr<UInputComponent> UIInput;
     UPROPERTY(Transient) TObjectPtr<UBorder> PlayerHealthPanel;
     UPROPERTY(Transient) TObjectPtr<UProgressBar> PlayerHealthFill;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> PlayerHealthStatus;
     UPROPERTY(Transient) TObjectPtr<UTextBlock> PlayerHealthValue;
+    UPROPERTY(Transient) TObjectPtr<UErashuFormEvolutionWidget> EvolutionPopup;
+    bool bEvolutionPending = false, bEvolutionOwnsPause = false, bEvolutionHadCursor = false;
     TWeakObjectPtr<UActorComponent> DisplayedHealthSource;
     FTimerHandle HealthTimer;
     FTimerHandle StartupCoverTimer;
@@ -128,6 +150,9 @@ class ERASHUUIINTEGRATION_API AErashuLiveUI : public AActor
     UFUNCTION() void Progress(int32 Level, int32 XP, int32 Required);
     UFUNCTION() void Defeated();
     UFUNCTION() void UpgradeFinished(bool Placed, FName Id);
+    UFUNCTION() void FormEvolved(int32 Level);
+    UFUNCTION(BlueprintCallable) void DismissFormEvolution();
+    void ShowFormEvolution();
     void Connect();
     void ShowStartupCover();
     void RemoveStartupCover();

@@ -558,7 +558,7 @@ void ULimbManagerComponent::SetInputController(APlayerController* Controller)
                 LimbInput->BindKey(EKeys::L, IE_Pressed, this, &ThisClass::TriggerPrototypeUpgrade).bConsumeInput = false;
             }
 #endif
-            for (const FKey Key : {EKeys::LeftShift, EKeys::RightShift})
+            for (const FKey& Key : {EKeys::LeftShift, EKeys::RightShift})
             {
                 FInputKeyBinding SprintDown(FInputChord(Key), IE_Pressed);
                 SprintDown.bConsumeInput = false;

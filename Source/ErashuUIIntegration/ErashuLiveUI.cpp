@@ -10,6 +10,7 @@
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
+#include "Components/Button.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/ProgressBar.h"
@@ -27,10 +28,15 @@
 #include "Components/Image.h"
 #include "Components/InputComponent.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "Layout/WidgetPath.h"
+#include "Widgets/SViewport.h"
+#include "Slate/SGameLayerManager.h"
 #include "EngineUtils.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputMappingContext.h"
@@ -90,6 +96,8 @@ FString TypeName(ELimbType T)
 FText SlotName(FName Id)
 {
     FString S = Id.ToString();
+    if (S == "Tail")
+        return FText::FromString(TEXT("Kuyruk"));
     if (S == "Head")
         return FText::FromString(TEXT("Baş"));
     if (S == "FrontLeft")
@@ -266,8 +274,12 @@ TSharedRef<SWidget> UErashuLiveLimbWidget::RebuildWidget()
         }
         RadialIcons.Add(Icon);
     }
-    if (Assembly->Preview)
-        Assembly->Preview->Zoom(3);
+    if(Assembly->Preview){
+        FBox Layout(ForceInit);for(const auto& Mount:Assembly->SessionDefinition->Mounts)Layout+=Mount.LocalPosition;
+        const FVector Span=Layout.IsValid?Layout.GetSize():FVector::ZeroVector;
+        bRearSocketView=Manager->ActiveLifeForm==ELimbLifeForm::WaterDragon || Span.Z>FMath::Max(Span.X,Span.Y)*1.2f;
+        Assembly->Preview->SetSocketInspectionView(bRearSocketView);
+    }
     // One clockwise presentation order from the actual camera projection, shared by labels,
     // pointer hit regions, keyboard numbers and placement. Gameplay slot order stays untouched.
     auto ScreenAngle = [this](const FErashuMountDefinition &Mount) {
@@ -283,10 +295,6 @@ TSharedRef<SWidget> UErashuLiveLimbWidget::RebuildWidget()
             SocketAngles.Add(ScreenAngle(Mounts[I]) - PI*.5f);
             Mounts[I].Label = FText::FromString(FString::Printf(TEXT("%d · %s"),I+1,*Live::SlotName(Mounts[I].Id).ToString()));
         }
-        // Closely projected quadruped anchors share a bearing; keep all sectors readable.
-        float MinimumGap=2*PI;
-        for(int32 I=0; I<SocketAngles.Num(); ++I){float Next=SocketAngles[(I+1)%SocketAngles.Num()]+(I==SocketAngles.Num()-1?2*PI:0);MinimumGap=FMath::Min(MinimumGap,Next-SocketAngles[I]);}
-        if(MinimumGap<.35f)for(int32 I=0; I<SocketAngles.Num(); ++I)SocketAngles[I]=-PI*.5f+I*2*PI/SocketAngles.Num();
     }
     SAssignNew(Wheel, SErashuLimbWheel).Owner(this);
     return Wheel.ToSharedRef();
@@ -406,6 +414,105 @@ FString UErashuLiveLimbWidget::GetRadialLabel(int32 I) const
         return TEXT("Birleştir");
     return Live::SlotName(Assembly->SessionDefinition->Mounts[I].Id).ToString();
 }
+FString UErashuLiveLimbWidget::GetLimbCardDescription(int32 I) const
+{
+    if(!Manager)return {};
+    const auto Options=Manager->GetCurrentOptions();
+    return Options.IsValidIndex(I)?Options[I].Description.ToString():Assembly?Assembly->FusionLabel:FString();
+}
+FString UErashuLiveLimbWidget::GetLimbCardType(int32 I) const
+{
+    if(!Manager)return {};
+    const auto Options=Manager->GetCurrentOptions();
+    return Options.IsValidIndex(I)?Live::TypeName(Options[I].Type):TEXT("Birleşim");
+}
+int32 UErashuLiveLimbWidget::GetFusionChoiceIndex() const
+{
+    return Manager ? Manager->GetCurrentOptions().Num() : 0;
+}
+FString UErashuLiveLimbWidget::GetLimbCardStats(int32 I) const
+{
+    if (!Manager) return {};
+    const auto Options = Manager->GetCurrentOptions();
+    const FLimbData* Data = Options.IsValidIndex(I) ? &Options[I] : nullptr;
+    if (!Data)
+    {
+        const auto Fusion = Manager->GetAvailableFusion();
+        if (Fusion == ELimbFusion::None) return {};
+        Data = Fusion == ELimbFusion::Wing ? &Manager->WingResult : &Manager->DragonWingResult;
+    }
+    const auto& M = Data->Modifiers;
+    return FString::Printf(TEXT("HASAR  %+.0f     HIZ  %+.0f\nCAN  %+.0f     MENZİL  %+.0f\nSALDIRI HIZI  %+.2f"),
+                           M.Damage, M.MovementSpeed, M.Health, M.AttackRange, M.AttackSpeed);
+}
+FString UErashuLiveLimbWidget::GetCharacterStatsDisplay(int32 HoverIndex) const
+{
+    if (!Manager) return {};
+    const FLimbStats Current = Manager->GetLimbModifiers();
+    FLimbStats Predicted = Current;
+    const auto Options = Manager->GetCurrentOptions();
+    FString Heading = TEXT("KARAKTER · MEVCUT TOPLAM");
+    bool bPreview = false;
+    if (Options.IsValidIndex(HoverIndex))
+    {
+        const FLimbData& Choice = Options[HoverIndex];
+        const auto Possible = Manager->GetUpgradeSlots(Choice);
+        if (!Possible.IsEmpty())
+        {
+            // The final slot is chosen on the next screen; show the first eligible slot here.
+            const FName SlotId = Possible[0]->GetRuntimeId();
+            const auto Mounted = Live::Attached(Manager);
+            if (const auto* Old = Mounted.Find(SlotId))
+            {
+                Predicted.Damage -= Old->Data.Modifiers.Damage;
+                Predicted.MovementSpeed -= Old->Data.Modifiers.MovementSpeed;
+                Predicted.Health -= Old->Data.Modifiers.Health;
+                Predicted.AttackRange -= Old->Data.Modifiers.AttackRange;
+                Predicted.AttackSpeed -= Old->Data.Modifiers.AttackSpeed;
+            }
+            Predicted += Choice.Modifiers;
+            Heading = TEXT("KARAKTER · TAKILIRSA (İLK UYGUN SOKET)");
+            bPreview = true;
+        }
+    }
+    auto* Character = Cast<ACharacter>(Manager->GetOwner());
+    const float CurrentSpeed = Character && Character->GetCharacterMovement()
+        ? Character->GetCharacterMovement()->MaxWalkSpeed : Current.MovementSpeed;
+    const float BaseSpeed = CurrentSpeed - (Manager->bApplyCharacterMovementSpeed ? Current.MovementSpeed : 0.f);
+    AEnemyEncounter* Encounter = nullptr;
+    if (UWorld* World = Manager->GetWorld())
+    {
+        TActorIterator<AEnemyEncounter> It(World);
+        Encounter = It ? *It : nullptr;
+    }
+    float CurrentMaxHealth = Current.Health;
+    if (Character && Encounter && Encounter->HealthClass)
+        if (auto* Health = Character->GetComponentByClass(Encounter->HealthClass.Get()))
+            CurrentMaxHealth = Live::Number(Health, "MaxHealth");
+    const float BaseHealth = CurrentMaxHealth - Current.Health;
+    const float BaseRange = Encounter ? Encounter->PlayerBaseAttackRange : 0.f;
+    const float BaseDamage = Encounter ? 30.f : 0.f;
+    const float BaseRate = Encounter ? 1.4f : 0.f;
+    const FLimbStats& Shown = bPreview ? Predicted : Current;
+    return Heading + FString::Printf(
+        TEXT("\nHasar  %.0f     Hız  %.0f     Can  %.0f\nMenzil  %.0f     Saldırı/s  %.2f"),
+        BaseDamage + Shown.Damage, FMath::Max(0.f, BaseSpeed + (Manager->bApplyCharacterMovementSpeed ? Shown.MovementSpeed : 0.f)),
+        BaseHealth + Shown.Health, FMath::Max(50.f, BaseRange + Shown.AttackRange),
+        FMath::Max(.25f, BaseRate + Shown.AttackSpeed));
+}
+
+FString UErashuLiveLimbWidget::GetSocketStatus(int32 I) const
+{
+    if(!Manager)return {};
+    if(!CanChooseRadial(I))return TEXT("Bu uzva uygun değil");
+    return Manager->IsSlotOccupied(GetRadialSocket(I))?TEXT("Takılı parçayı değiştir"):TEXT("Boş bağlantı");
+}
+FString UErashuLiveLimbWidget::GetSelectedLimbName() const
+{
+    if(!Manager)return {};
+    const auto Options=Manager->GetCurrentOptions();
+    return Options.IsValidIndex(RadialChoice)?(Options[RadialChoice].DisplayName.IsEmpty()?Live::TypeName(Options[RadialChoice].Type):Options[RadialChoice].DisplayName.ToString()):TEXT("Birleşim");
+}
 FString UErashuLiveLimbWidget::GetRadialStatus() const
 {
     if (!RadialError.IsEmpty())
@@ -462,8 +569,9 @@ bool UErashuLiveLimbWidget::ChooseRadial(int32 I)
         auto O = Manager->GetCurrentOptions();
         if (O.IsValidIndex(I) && !Manager->SelectLimb(I))
             return false;
-        RadialStage = 1;
+        RadialStage = O.IsValidIndex(I) ? 1 : 2;
         RadialHover = INDEX_NONE;
+        OnSelectionPresentationChanged.ExecuteIfBound();
         return true;
     }
     if (RadialChoice == Manager->GetCurrentOptions().Num())
@@ -504,10 +612,9 @@ bool UErashuLiveLimbWidget::HandleSlotShortcut(const FKeyEvent &E)
     auto User = GetOwningLocalPlayer() ? GetOwningLocalPlayer()->GetSlateUser() : nullptr;
     if (!User || uint32(User->GetUserIndex()) != E.GetUserIndex())
         return false;
-    const FKey Keys[] = {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five};
-    const FKey Numpad[] = {EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour,
-                           EKeys::NumPadFive};
-    for (int32 I = 0; I < 5; ++I)
+    const FKey Keys[] = {EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,EKeys::Zero};
+    const FKey Numpad[] = {EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine,EKeys::NumPadZero};
+    for (int32 I = 0; I < 10; ++I)
         if (E.GetKey() == Keys[I] || E.GetKey() == Numpad[I])
         {
             if (!E.IsRepeat())
@@ -572,7 +679,7 @@ FReply UErashuLiveLimbWidget::NativeOnPreviewKeyDown(const FGeometry &G, const F
 }
 bool UErashuLiveLimbWidget::RequestBack()
 {
-    if (RadialStage == 1)
+    if (RadialStage == 1 || RadialStage == 2)
     {
         RadialStage = 0;
         RadialChoice = INDEX_NONE;
@@ -588,6 +695,7 @@ bool UErashuLiveLimbWidget::RequestBack()
         }
         if (Manager)
             Manager->BackToOptions();
+        OnSelectionPresentationChanged.ExecuteIfBound();
         return true;
     }
     if (Manager)
@@ -599,14 +707,15 @@ bool UErashuLiveLimbWidget::RequestBack()
 }
 void UErashuLiveLimbWidget::ReleaseSlateResources(bool bReleaseChildren)
 {
-    if (Wheel) Wheel->Portrait.SetResourceObject(nullptr);
+    if (Wheel) Wheel->Portrait->SetResourceObject(nullptr);
+    OnSelectionPresentationChanged.Unbind();
     Wheel.Reset();
     if (Assembly) static_cast<UVisual *>(Assembly.Get())->ReleaseSlateResources(true);
     Super::ReleaseSlateResources(bReleaseChildren);
 }
 void UErashuLiveLimbWidget::NativeDestruct()
 {
-    if (Wheel) Wheel->Portrait.SetResourceObject(nullptr);
+    if (Wheel) Wheel->Portrait->SetResourceObject(nullptr);
     RemoveShortcuts();
     if (Assembly && Assembly->Preview)
         Assembly->Preview->Destroy();
@@ -614,6 +723,59 @@ void UErashuLiveLimbWidget::NativeDestruct()
     if (Assembly) static_cast<UVisual *>(Assembly.Get())->ReleaseSlateResources(true);
     Super::NativeDestruct();
 }
+// Route live shortcuts before UI-only pause screens consume keyboard input.
+class FLiveGameShortcuts : public IInputProcessor
+{
+    TWeakObjectPtr<AErashuLiveUI> Owner;
+public:
+    explicit FLiveGameShortcuts(AErashuLiveUI* InOwner) : Owner(InOwner) {}
+    virtual void Tick(float, FSlateApplication&, TSharedRef<ICursor>) override {}
+    virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Event) override
+    {
+        return Owner.IsValid() && Owner->HandleLiveShortcut(Event);
+    }
+};
+
+bool AErashuLiveUI::HandleLiveShortcut(const FKeyEvent& Event)
+{
+    bool IsLevelKey = false;
+#if !UE_BUILD_SHIPPING
+    IsLevelKey = Event.GetKey() == EKeys::L;
+#endif
+    if ((!IsLevelKey && Event.GetKey() != EKeys::Period) || Event.IsControlDown() || Event.IsAltDown() || Event.IsCommandDown())
+        return false;
+    auto* PC = Controller.Get();
+    auto* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+    auto User = LocalPlayer ? LocalPlayer->GetSlateUser() : nullptr;
+    if (!Overlay || !User || uint32(User->GetUserIndex()) != Event.GetUserIndex() ||
+        !LocalPlayer->ViewportClient || (Limbs.IsValid() && Limbs->IsUpgradeOpen()) ||
+        (Overlay->GetScreen() != 1 && Overlay->GetScreen() != 2))
+        return false;
+    auto Viewport = LocalPlayer->ViewportClient->GetGameViewportWidget();
+    auto Focused = User->GetFocusedWidget();
+    if (!Viewport || !Focused)
+        return false;
+    FWidgetPath Path;
+    FSlateApplication::Get().GeneratePathToWidgetUnchecked(Focused.ToSharedRef(), Path);
+    auto Layers = LocalPlayer->ViewportClient->GetGameLayerManager();
+    if (!Path.ContainsWidget(Viewport.Get()) && (!Layers || !Path.ContainsWidget(&Layers->AsWidget().Get())))
+        return false;
+    if (IsLevelKey)
+    {
+        if (Overlay->GetScreen() != 1 || UGameplayStatics::IsGamePaused(this))
+            return false;
+        if (!Event.IsRepeat())
+            QuickLevelUp();
+        return true;
+    }
+    if (!Event.IsRepeat())
+    {
+        OpenPause();
+        SetMenuMode(Overlay->GetScreen() != 1);
+    }
+    return true;
+}
+
 AErashuLiveUI::AErashuLiveUI()
 {
     CookDependencies = GetDefault<AErashuUIHost>()->CookDependencies;
@@ -667,6 +829,7 @@ void AErashuLiveUI::Connect()
     L->UpgradeWidgetClass = UErashuLiveLimbWidget::StaticClass();
     OriginalDamage = E ? E->EnemyDamage : 0;
     L->OnUpgradeFinished.AddDynamic(this, &ThisClass::UpgradeFinished);
+    L->OnFormEvolved.AddDynamic(this, &ThisClass::FormEvolved);
     if (E)
     {
         E->OnProgressChanged.AddDynamic(this, &ThisClass::Progress);
@@ -699,6 +862,8 @@ void AErashuLiveUI::Connect()
     UIInput->RegisterComponent();
     PC->PushInputComponent(UIInput);
     ApplyInput();
+    LiveShortcutInput = MakeShared<FLiveGameShortcuts>(this);
+    FSlateApplication::Get().RegisterInputPreProcessor(LiveShortcutInput);
     SetMenuMode(true);
     LastPage = 0;
     UpdateHUD();
@@ -762,6 +927,23 @@ void AErashuLiveUI::OpenPause()
     else if (Overlay && Overlay->GetScreen() == 2)
         Overlay->ShowScreen(1);
 }
+bool AErashuLiveUI::QuickLevelUp()
+{
+#if !UE_BUILD_SHIPPING
+    if (!Overlay || Overlay->GetScreen() != 1 || UGameplayStatics::IsGamePaused(this) ||
+        !Limbs.IsValid() || Limbs->IsUpgradeOpen())
+        return false;
+    if (Encounter.IsValid())
+        return Encounter->DebugAdvanceLevel();
+    if (auto* HUD = Cast<UUserWidget>(Overlay->Legacy->GetWidgetFromName("HUD")))
+    {
+        Live::Text(HUD, "ToastText", TEXT("Bu bölümde seviye sistemi bulunmuyor."));
+        Live::Number(HUD, "ToastRemaining", 2.6);
+    }
+#endif
+    return false;
+}
+
 void AErashuLiveUI::OpenUpgrade()
 {
 #if !UE_BUILD_SHIPPING
@@ -817,7 +999,79 @@ void AErashuLiveUI::UpgradeFinished(bool Placed, FName Id)
         GetGameInstance()->GetSubsystem<UErashuUISubsystem>()->TestAudio("Interface");
     }
     UpdateHUD();
+    if (bEvolutionPending) ShowFormEvolution();
 }
+void AErashuLiveUI::FormEvolved(int32 Level)
+{
+    bEvolutionPending = true;
+    if (Limbs.IsValid() && !Limbs->IsUpgradeOpen()) ShowFormEvolution();
+}
+void AErashuLiveUI::ShowFormEvolution()
+{
+    if (!bEvolutionPending || EvolutionPopup || !Limbs.IsValid() || Limbs->IsUpgradeOpen() ||
+        !Controller.IsValid() || !Overlay || Overlay->GetScreen()!=1) return;
+    bEvolutionPending = false;
+    auto* PC = Controller.Get();
+    EvolutionPopup = CreateWidget<UErashuFormEvolutionWidget>(PC, UErashuFormEvolutionWidget::StaticClass());
+    if (!EvolutionPopup) return;
+    UWidgetTree* Tree = EvolutionPopup->WidgetTree.Get();
+    auto* Canvas = Tree->ConstructWidget<UCanvasPanel>();
+    Tree->RootWidget = Canvas;
+    auto* Panel = Tree->ConstructWidget<UBorder>();
+    Panel->SetBrush(FSlateRoundedBoxBrush(ErashuPond::Forest().CopyWithNewOpacity(.97f), 22.f,
+                                         ErashuPond::Coral(), 2.f));
+    Panel->SetPadding(FMargin(28, 24));
+    auto* Slot = Canvas->AddChildToCanvas(Panel);
+    Slot->SetAnchors(FAnchors(.5f,.5f)); Slot->SetAlignment(FVector2D(.5f,.5f));
+    Slot->SetPosition(FVector2D::ZeroVector); Slot->SetSize(FVector2D(610,410));
+    auto* Column = Tree->ConstructWidget<UVerticalBox>(); Panel->SetContent(Column);
+    auto AddText=[&](const FString& Value,int Size,FLinearColor Color)
+    {
+        auto* Text=Tree->ConstructWidget<UTextBlock>();
+        Text->SetText(FText::FromString(Value)); Text->SetFont(ErashuPond::Font(Size,true));
+        Text->SetColorAndOpacity(Color); Text->SetAutoWrapText(true);
+        Column->AddChildToVerticalBox(Text)->SetPadding(FMargin(0,0,0,12));
+    };
+    AddText(TEXT("BEDEN EVRİMLEŞTİ"),27,ErashuPond::Cream());
+    AddText(Limbs->GetLifeFormDisplayName().ToString()+FString::Printf(TEXT("  ·  Form %d"),Limbs->GetFormLevel()),20,ErashuPond::Coral());
+    AddText(TEXT("Beş uzuv tamamlandı. Yeni bedenin hazır."),14,ErashuPond::Mint());
+    const FLimbStats M=Limbs->GetLimbModifiers();
+    const auto* Character=Cast<ACharacter>(PC->GetPawn());
+    const float Speed=Character && Character->GetCharacterMovement()?Character->GetCharacterMovement()->MaxWalkSpeed:M.MovementSpeed;
+    float MaxHealth=M.Health;
+    if (Character && Encounter.IsValid() && Encounter->HealthClass)
+        if(auto* Health=Character->GetComponentByClass(Encounter->HealthClass.Get()))MaxHealth=Live::Number(Health,"MaxHealth");
+    const float Range=Encounter.IsValid()?Encounter->GetPlayerAttackRange():M.AttackRange;
+    AddText(FString::Printf(TEXT("GÜNCEL TOPLAM STATLAR\nHasar %.0f   ·   Hız %.0f   ·   Can %.0f\nMenzil %.0f   ·   Saldırı/s %.2f"),
+        (Encounter.IsValid()?30.f:0.f)+M.Damage,Speed,MaxHealth,Range,(Encounter.IsValid()?1.4f:0.f)+M.AttackSpeed),15,ErashuPond::Cream());
+    auto* Button=Tree->ConstructWidget<UButton>();
+    Button->SetStyle(FButtonStyle().SetNormal(FSlateRoundedBoxBrush(ErashuPond::Coral(),14.f))
+                 .SetHovered(FSlateRoundedBoxBrush(ErashuPond::Cream(),14.f))
+                 .SetPressed(FSlateRoundedBoxBrush(ErashuPond::Mint(),14.f)));
+    auto* ButtonText=Tree->ConstructWidget<UTextBlock>();
+    ButtonText->SetText(FText::FromString(TEXT("Devam et")));
+    ButtonText->SetFont(ErashuPond::Font(19,true));
+    ButtonText->SetColorAndOpacity(FSlateColor(ErashuPond::Forest()));
+    Button->SetContent(ButtonText); Column->AddChildToVerticalBox(Button);
+    Button->OnClicked.AddDynamic(this,&ThisClass::DismissFormEvolution);
+    EvolutionPopup->AddToPlayerScreen(90);
+    bEvolutionHadCursor=PC->bShowMouseCursor;
+    bEvolutionOwnsPause=!UGameplayStatics::IsGamePaused(this) && PC->SetPause(true);
+    FInputModeGameAndUI Input; Input.SetWidgetToFocus(Button->TakeWidget());
+    Input.SetHideCursorDuringCapture(false); PC->SetInputMode(Input); PC->bShowMouseCursor=true;
+}
+void AErashuLiveUI::DismissFormEvolution()
+{
+    if(EvolutionPopup){EvolutionPopup->RemoveFromParent();EvolutionPopup=nullptr;}
+    if(auto* PC=Controller.Get())
+    {
+        if(bEvolutionOwnsPause)PC->SetPause(false);
+        PC->bShowMouseCursor=bEvolutionHadCursor;
+        if(Overlay && Overlay->GetScreen()==1)SetMenuMode(false);
+    }
+    bEvolutionOwnsPause=false;
+}
+
 void AErashuLiveUI::Tick(float D)
 {
     Super::Tick(D);
@@ -889,7 +1143,7 @@ void AErashuLiveUI::BuildPlayerHealthHUD()
 
     auto *Position = Canvas->AddChildToCanvas(PlayerHealthPanel);
     Position->SetPosition(FVector2D(32, 32));
-    Position->SetSize(FVector2D(390, 98));
+    Position->SetSize(FVector2D(455, 98));
     Position->SetZOrder(5);
 
     auto *Column = Tree->ConstructWidget<UVerticalBox>();
@@ -910,12 +1164,12 @@ void AErashuLiveUI::BuildPlayerHealthHUD()
     Column->AddChildToVerticalBox(Header)->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
 
     PlayerHealthStatus = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), "PlayerHealthStatus");
-    PlayerHealthStatus->SetFont(ErashuPond::Font(24, true));
+    PlayerHealthStatus->SetFont(ErashuPond::Font(20, true));
     Header->AddChildToHorizontalBox(PlayerHealthStatus)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     PlayerHealthValue = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), "PlayerHealthValue");
-    PlayerHealthValue->SetFont(ErashuPond::Font(24, true));
+    PlayerHealthValue->SetFont(ErashuPond::Font(20, true));
     PlayerHealthValue->SetColorAndOpacity(FSlateColor(FLinearColor(FColor(255, 246, 224))));
-    Header->AddChildToHorizontalBox(PlayerHealthValue);
+    Header->AddChildToHorizontalBox(PlayerHealthValue)->SetPadding(FMargin(12, 0, 0, 0));
 
     auto *Track = Tree->ConstructWidget<USizeBox>();
     Track->SetHeightOverride(19.f);
@@ -951,11 +1205,11 @@ void AErashuLiveUI::BuildPlayerHealthHUD()
         if(auto* Text=Cast<URichTextBlock>(Label))Text->SetJustification(ETextJustify::Center);
     }
     auto *LimbPanel = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), "PondLimbPanel");
-    LimbPanel->SetBrush(FSlateRoundedBoxBrush(ErashuPond::Forest().CopyWithNewOpacity(.94), 20.f,
-                                              ErashuPond::Mint().CopyWithNewOpacity(.35), 1.f));
+    LimbPanel->SetBrush(FSlateRoundedBoxBrush(ErashuPond::Forest().CopyWithNewOpacity(.78), 16.f,
+                                              ErashuPond::Mint().CopyWithNewOpacity(.4), 1.f));
     auto *LimbPanelSlot = Canvas->AddChildToCanvas(LimbPanel);
-    LimbPanelSlot->SetPosition(FVector2D(1328, 905));
-    LimbPanelSlot->SetSize(FVector2D(512, 145));
+    LimbPanelSlot->SetPosition(FVector2D(1530, 974));
+    LimbPanelSlot->SetSize(FVector2D(350, 86));
     LimbPanelSlot->SetZOrder(-1);
     if (auto *Old = HUD->GetWidgetFromName("LimbBack"))
         Old->SetVisibility(ESlateVisibility::Collapsed);
@@ -1060,35 +1314,46 @@ void AErashuLiveUI::UpdateHUD()
         auto Slots = Limbs->GetSlots();
         auto *Zero = H->GetWidgetFromName("Slot0");
         auto *Canvas = Zero ? Cast<UCanvasPanel>(Zero->GetParent()) : nullptr;
-        if (Canvas && !H->GetWidgetFromName("Slot5"))
+        // Keep the existing slot widgets, but present only real mount slots in a compact strip.
+        if (auto *Counts = H->GetWidgetFromName("BodyCaptionCounts"))
+            Counts->SetVisibility(ESlateVisibility::Collapsed);
+        if (auto *Back = H->GetWidgetFromName("LimbBack"))
+            Back->SetVisibility(ESlateVisibility::Collapsed);
+        const bool HasMountedLimbs = !Owned.IsEmpty();
+        if (auto *Panel = H->GetWidgetFromName("PondLimbPanel"))
         {
-            auto *Image = H->WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(), "Slot5");
-            Image->SetVisibility(ESlateVisibility::HitTestInvisible);
-            auto *S = Canvas->AddChildToCanvas(Image);
-            S->SetPosition(FVector2D(1750, 949));
-            S->SetSize(FVector2D(62, 62));
+            Panel->SetVisibility(ESlateVisibility::HitTestInvisible);
+            if (auto *S = Cast<UCanvasPanelSlot>(Panel->Slot))
+            {
+                S->SetPosition(HasMountedLimbs ? FVector2D(1602, 991) : FVector2D(1744, 1016));
+                S->SetSize(HasMountedLimbs ? FVector2D(278, 69) : FVector2D(136, 44));
+            }
         }
-        if (Canvas && !H->GetWidgetFromName("BodyCaptionCounts"))
+        if (auto *Caption = H->GetWidgetFromName("BodyCaption"))
         {
-            auto *T = H->WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), "BodyCaptionCounts");
-            T->SetFont(ErashuPond::Font(16));
-            T->SetColorAndOpacity(FSlateColor(FLinearColor(.6, .7, .66)));
-            T->SetVisibility(ESlateVisibility::HitTestInvisible);
-            auto *S = Canvas->AddChildToCanvas(T);
-            if (auto *Back = H->GetWidgetFromName("LimbBack"))
-                if (auto *BS = Cast<UCanvasPanelSlot>(Back->Slot))
-                    BS->SetSize(FVector2D(BS->GetSize().X, 142));
-            S->SetPosition(FVector2D(1350, 1018));
-            S->SetSize(FVector2D(480, 26));
+            Caption->SetVisibility(ESlateVisibility::HitTestInvisible);
+            if (auto *S = Cast<UCanvasPanelSlot>(Caption->Slot))
+            {
+                S->SetPosition(HasMountedLimbs ? FVector2D(1615, 998) : FVector2D(1754, 1025));
+                S->SetSize(HasMountedLimbs ? FVector2D(250, 20) : FVector2D(116, 18));
+            }
         }
+        const int32 VisibleSlots = FMath::Min(Slots.Num(), 6);
+        const float Step = VisibleSlots > 1 ? FMath::Min(39.f, 225.f / (VisibleSlots - 1)) : 0.f;
+        const float RowX = 1602.f + (278.f - ((VisibleSlots - 1) * Step + 34.f)) * .5f;
         for (int32 I = 0; I <= 5; ++I)
         {
             auto *Image = Cast<UImage>(H->GetWidgetFromName(FName(*FString::Printf(TEXT("Slot%d"), I))));
             if (!Image)
                 continue;
+            const bool bOccupied = I >= 1 && I <= VisibleSlots && Owned.Contains(Slots[I - 1]->GetRuntimeId());
+            Image->SetVisibility(bOccupied ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
             if (auto *S = Cast<UCanvasPanelSlot>(Image->Slot))
-                S->SetPosition(FVector2D(1350 + I * 80, 949));
-            if (I == 0)
+            {
+                S->SetPosition(FVector2D(RowX + (I - 1) * Step, 1021));
+                S->SetSize(FVector2D(34, 34));
+            }
+            if (I == 0 || I > VisibleSlots)
                 continue;
             FString Icon = "T_Empty";
             UTexture2D *Provided = nullptr;
@@ -1109,13 +1374,7 @@ void AErashuLiveUI::UpdateHUD()
                 false);
         }
         Live::Text(H, "BodyCaption",
-                   FString::Printf(TEXT("FORM %d · %d/%d UZUV"), Limbs->GetFormLevel(), Owned.Num(), Slots.Num()));
-        Live::Text(
-            H, "BodyCaptionCounts",
-            FString::Printf(TEXT("Kol %d · Bacak %d · Kafa %d · Kanat %d · Ejder %d"),
-                            Limbs->GetCollectedLimbCount(ELimbType::Arm), Limbs->GetCollectedLimbCount(ELimbType::Leg),
-                            Limbs->GetCollectedLimbCount(ELimbType::Head), Limbs->CountOwnedType(ELimbType::Wing),
-                            Limbs->CountOwnedType(ELimbType::DragonWing)));
+                   FString::Printf(TEXT("UZUV  %d / %d"), Owned.Num(), Slots.Num()));
     }
 
     auto *P = GetGameInstance()->GetSubsystem<UErashuUISubsystem>();
@@ -1213,6 +1472,9 @@ void AErashuLiveUI::ApplyInput()
 }
 void AErashuLiveUI::RestoreInput()
 {
+    if (LiveShortcutInput && FSlateApplication::IsInitialized())
+        FSlateApplication::Get().UnregisterInputPreProcessor(LiveShortcutInput);
+    LiveShortcutInput.Reset();
     if (ManagedInput.IsValid())
         for (int32 I = 0; I < OriginalLimbKeys.Num() && I < ManagedInput->KeyBindings.Num(); ++I)
             ManagedInput->KeyBindings[I].Chord.Key = OriginalLimbKeys[I];
@@ -1232,6 +1494,7 @@ void AErashuLiveUI::RestoreInput()
 void AErashuLiveUI::EndPlay(const EEndPlayReason::Type R)
 {
     RemoveStartupCover();
+    if (EvolutionPopup) DismissFormEvolution();
     GetWorldTimerManager().ClearTimer(HealthTimer);
     for (auto &Pair : HiddenCounters)
         if (Pair.Key.IsValid() && Pair.Key->GetVisibility() == ESlateVisibility::Collapsed)
@@ -1251,6 +1514,7 @@ void AErashuLiveUI::EndPlay(const EEndPlayReason::Type R)
     if (Limbs.IsValid())
     {
         Limbs->OnUpgradeFinished.RemoveDynamic(this, &ThisClass::UpgradeFinished);
+        Limbs->OnFormEvolved.RemoveDynamic(this, &ThisClass::FormEvolved);
         if (Limbs->UpgradeWidgetClass == UErashuLiveLimbWidget::StaticClass())
             Limbs->UpgradeWidgetClass = PreviousUpgradeClass;
     }
