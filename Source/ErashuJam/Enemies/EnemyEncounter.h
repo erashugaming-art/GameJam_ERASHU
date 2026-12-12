@@ -161,6 +161,7 @@ public:
     UFUNCTION(BlueprintPure, Category="Encounter") int32 GetAliveEnemyCount() const { return Enemies.Num(); }
     UFUNCTION(BlueprintPure, Category="Encounter") int32 GetEncounterLevel() const { return Level; }
     UFUNCTION(BlueprintPure, Category="Encounter") int32 GetExperience() const { return Experience; }
+    UFUNCTION(BlueprintCallable, Category="Encounter|Debug", meta=(DevelopmentOnly)) bool DebugAdvanceLevel();
     UFUNCTION(BlueprintPure, Category="Encounter") int32 GetAutoAttackTargetLimit() const;
     UFUNCTION(BlueprintPure, Category="Encounter|Attack") float GetPlayerAttackRange() const;
     UFUNCTION(BlueprintCallable, Category="Encounter|Vision") void ShowArenaWarningCircle(FVector Center, float Radius, float Seconds);

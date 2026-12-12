@@ -864,3 +864,19 @@ int32 AEnemyEncounter::RequiredExperience() const
 {
     return FMath::Max(1, StartingExperienceRequired + (Level - 1) * ExperienceGrowth);
 }
+
+// Development shortcut: queue the same upgrade consumed by Pulse after a normal level-up.
+bool AEnemyEncounter::DebugAdvanceLevel()
+{
+#if !UE_BUILD_SHIPPING
+    if (!HasAuthority() || bPlayerDefeated || UGameplayStatics::IsGamePaused(this) ||
+        (!Player.IsValid() && !ConnectPlayer()) || !PlayerLimbs.IsValid() || PlayerLimbs->IsUpgradeOpen())
+        return false;
+    ++Level;
+    ++PendingUpgrades;
+    OnProgressChanged.Broadcast(Level, Experience, RequiredExperience());
+    return true;
+#else
+    return false;
+#endif
+}
