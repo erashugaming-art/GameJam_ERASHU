@@ -8,7 +8,7 @@ public class ErashuJamTarget : TargetRules
 	public ErashuJamTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Game;
-		DefaultBuildSettings = BuildSettingsVersion.V7;
+		DefaultBuildSettings = BuildSettingsVersion.Latest;
 
 		ExtraModuleNames.AddRange( new string[] { "ErashuJam" } );
 	}

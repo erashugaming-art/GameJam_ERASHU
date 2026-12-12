@@ -8,7 +8,7 @@ public class ErashuJamEditorTarget : TargetRules
 	public ErashuJamEditorTarget(TargetInfo Target) : base(Target)
 	{
 		Type = TargetType.Editor;
-		DefaultBuildSettings = BuildSettingsVersion.V7;
+		DefaultBuildSettings = BuildSettingsVersion.Latest;
 
 		ExtraModuleNames.AddRange( new string[] { "ErashuJam" } );
 	}

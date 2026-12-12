@@ -7,9 +7,10 @@
 class UStaticMesh;
 class USkeletalMesh;
 class UTexture2D;
+class UAnimSequence;
 
 UENUM(BlueprintType)
-enum class ELimbType : uint8 { Arm, Leg, Head, Torso, Wing, DragonWing };
+enum class ELimbType : uint8 { Arm, Leg, Head, Torso, Wing, DragonWing, Tail };
 
 UENUM(BlueprintType)
 enum class ELimbRarity : uint8 { Common, Uncommon, Rare, Epic, Legendary };
@@ -53,6 +54,9 @@ struct ERASHUJAM_API FLimbData
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") ELimbType Type = ELimbType::Arm;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") TObjectPtr<UStaticMesh> StaticMesh;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") TObjectPtr<USkeletalMesh> SkeletalMesh;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb|Animation") TObjectPtr<UAnimSequence> MountedAnimation;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb|Animation") TObjectPtr<UAnimSequence> MovingAnimation;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") FName AttachmentBone;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") TObjectPtr<UTexture2D> Icon;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") FLimbStats Modifiers;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") ELimbRarity Rarity = ELimbRarity::Common;

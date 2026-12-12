@@ -91,6 +91,7 @@ FText LimbTypeName(ELimbType Type)
         case ELimbType::Torso: return LOCTEXT("Torso", "Gövde");
         case ELimbType::Wing: return LOCTEXT("Wing", "Kanat");
         case ELimbType::DragonWing: return LOCTEXT("DragonWing", "Ejder Kanadı");
+        case ELimbType::Tail: return LOCTEXT("Tail", "Kuyruk");
     }
     return FText::GetEmpty();
 }
@@ -472,8 +473,9 @@ void ULimbUpgradeWidget::ShowPlacement()
         const bool bOccupied = Manager->IsSlotOccupied(Id);
         const FLinearColor Color = bSelected ? Yellow : bAvailable ? Green : Red;
         const FLinearColor Foreground = bSelected ? FLinearColor::Black : TextColor;
-        const FText State = bSelected ? LOCTEXT("Selected", "Seçili") : bAvailable
-            ? LOCTEXT("Available", "Boş")
+        const FText State = bSelected ? LOCTEXT("Selected", "Seçili")
+            : bAvailable && bOccupied ? LOCTEXT("Replace", "Değiştir")
+            : bAvailable ? LOCTEXT("Available", "Boş")
             : bOccupied ? LOCTEXT("Occupied", "Dolu") : LOCTEXT("Incompatible", "Uyumsuz");
         const FText Number = FText::AsNumber(SlotIndex + 1);
         const FText Label = SlotIndex < SlotShortcutCount

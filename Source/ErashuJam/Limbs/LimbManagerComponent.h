@@ -10,12 +10,14 @@ class APlayerController;
 class ACharacter;
 class APawn;
 class UInputComponent;
+class ULocalPlayer;
 class ULimbSlotComponent;
 class ULimbUpgradeWidget;
 class ULimbCollectionWidget;
 class UMeshComponent;
 class USceneComponent;
 class USkeletalMeshComponent;
+class UAnimSequence;
 class SWidget;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FLimbStatsChanged, FLimbStats, Modifiers);
@@ -53,6 +55,24 @@ public:
     TObjectPtr<UStaticMesh> PrototypeTorsoMesh;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
+    TObjectPtr<USkeletalMesh> PrototypeSkeletalTorso;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
+    TObjectPtr<UAnimSequence> PrototypeTorsoAnimation;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Animation")
+    TObjectPtr<UAnimSequence> TorsoWalkAnimation;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Animation")
+    TObjectPtr<UAnimSequence> TorsoCrawlAnimation;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Animation", meta=(ClampMin="1"))
+    float WalkAnimationSpeed = 60.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
+    TMap<FName, TObjectPtr<ULimbDataAsset>> StartingLimbs;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
     FTransform PrototypeTorsoTransform;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
@@ -60,6 +80,15 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
     bool bUsePrototypeTorso = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
+    bool bEnablePrototypePickup = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
+    bool bEnableKeyboardMovement = false;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
+    TArray<TObjectPtr<ULimbDataAsset>> StartingPickups;
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Prototype")
     TArray<FLimbSlotData> PrototypeRootSlots;
@@ -101,6 +130,7 @@ public:
     UPROPERTY(BlueprintAssignable, Category="Limb") FLimbUpgradeFinished OnUpgradeFinished;
     UPROPERTY(BlueprintAssignable, Category="Limb") FLimbUpgradeChanged OnUpgradeChanged;
     UPROPERTY(BlueprintAssignable, Category="Limb|Evolution") FLimbFormEvolved OnFormEvolved;
+    UPROPERTY(BlueprintAssignable, Category="Limb") FLimbUpgradeChanged OnAllSlotsFilled;
 
     UFUNCTION(BlueprintCallable, Category="Limb") bool BeginLimbUpgrade();
     UFUNCTION(BlueprintCallable, Category="Limb") TArray<FLimbData> GenerateLimbOptions() const;
@@ -112,6 +142,8 @@ public:
     UFUNCTION(BlueprintCallable, Category="Limb") void BackToOptions();
     UFUNCTION(BlueprintCallable, Category="Limb") bool AttachLimb(const FLimbData& Data, FName SlotId);
     UFUNCTION(BlueprintCallable, Category="Limb") bool RemoveLimb(FName SlotId);
+    UFUNCTION(BlueprintCallable, Category="Limb") bool DropLimb(FName SlotId);
+    UFUNCTION(BlueprintCallable, Category="Limb") bool PickUpNearestLimb();
     UFUNCTION(BlueprintCallable, Category="Limb") bool RegisterSlot(ULimbSlotComponent* Slot);
     UFUNCTION(BlueprintCallable, Category="Limb") bool UnregisterSlot(FName SlotId);
     UFUNCTION(BlueprintCallable, Category="Limb") void RecalculateCharacterStats();
@@ -137,11 +169,14 @@ public:
 protected:
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTick) override;
 
 private:
     friend class ULimbSlotComponent;
     UPROPERTY() TMap<FName, TObjectPtr<ULimbSlotComponent>> Slots;
     UPROPERTY() TMap<FName, FAttachedLimb> AttachedLimbs;
+    UPROPERTY() TMap<TObjectPtr<AActor>, FLimbData> DroppedLimbs;
+    UPROPERTY() TObjectPtr<AActor> PendingPickup;
     UPROPERTY() TArray<FLimbData> Options;
     UPROPERTY() TObjectPtr<UMeshComponent> PreviewMesh;
     UPROPERTY() TObjectPtr<ULimbUpgradeWidget> UpgradeWidget;
@@ -153,10 +188,14 @@ private:
     TWeakObjectPtr<APlayerController> UpgradeController;
     TWeakObjectPtr<APlayerController> InputController;
     TWeakPtr<SWidget> PreviousFocus;
+    TSharedPtr<SWidget> LimbCountWidget;
+    TWeakObjectPtr<ULocalPlayer> LimbCountPlayer;
     FLimbStats CurrentModifiers;
     float AppliedSpeedBonus = 0.f;
     float AppliedCapsuleHalfHeight = 0.f;
     int32 SelectedOption = INDEX_NONE;
+    bool bAllSlotsWereFilled = false;
+    bool bKeyboardMoving = false;
     FName PreviewSlot;
     TMap<ELimbType, int32> CollectedLimbs;
     TMap<ELimbType, int32> StoredLimbs;
@@ -177,6 +216,12 @@ private:
     bool EvolveIfReady();
     FName FindFusionDestination(const FLimbData& Result, ELimbType Source, int32 MountedNeeded) const;
     bool IsCompatible(const FLimbData& Data, FName SlotId) const;
+    void DropPrototypeSlot(int32 Index);
+    void TriggerPrototypePickup();
+    void MoveWithKeyboard();
+    bool SpawnDroppedLimb(const FLimbData& Data, const FTransform& VisualTransform, FVector Center, float Radius);
+    bool OpenUpgrade(TArray<FLimbData> NewOptions);
+    void SetLimbCountPlayer(ULocalPlayer* Player);
     APlayerController* GetLocalController() const;
     void ClearPreview();
     void FinishUpgrade(bool bPlaced, FName LimbId, bool bNotify = true);

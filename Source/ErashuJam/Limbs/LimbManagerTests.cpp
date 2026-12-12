@@ -22,6 +22,82 @@
 #include "Misc/ScopeExit.h"
 #include "Widgets/SWidget.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAxolotlCombinationsTest, "ErashuJam.Limbs.AxolotlCombinations",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FAxolotlCombinationsTest::RunTest(const FString& Parameters)
+{
+    const TCHAR* Parts[] = {TEXT("Head"), TEXT("FrontLeft"), TEXT("FrontRight"), TEXT("RearLeft"), TEXT("RearRight")};
+    TArray<ULimbDataAsset*> Assets;
+    for (const TCHAR* Part : Parts)
+    {
+        const FString Name = FString::Printf(TEXT("DA_Axolotl_%s"), Part);
+        ULimbDataAsset* Asset = LoadObject<ULimbDataAsset>(nullptr,
+            *FString::Printf(TEXT("/Game/Axolotl/Playable/%s.%s"), *Name, *Name));
+        if (!TestNotNull(Name, Asset))
+        {
+            return false;
+        }
+        if (!TestNotNull(Name + TEXT(" skeletal mesh"), Asset->Data.SkeletalMesh.Get())
+            || !TestTrue(Name + TEXT(" mounted animation"), Asset->Data.MountedAnimation != nullptr))
+        {
+            return false;
+        }
+        Assets.Add(Asset);
+    }
+
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+    if (!TestNotNull(TEXT("Axolotl test world"), World))
+    {
+        return false;
+    }
+    ON_SCOPE_EXIT { World->DestroyWorld(false); };
+    ACharacter* Character = World->SpawnActor<ACharacter>();
+    ULimbManagerComponent* Manager = NewObject<ULimbManagerComponent>(Character);
+    Manager->MaxLimbs = 5;
+    Manager->RegisterComponent();
+    TArray<FName> SlotIds;
+    for (const TCHAR* Part : Parts)
+    {
+        ULimbSlotComponent* Slot = NewObject<ULimbSlotComponent>(Character);
+        Slot->SlotId = Part;
+        Slot->SlotType = ELimbSlotType::Universal;
+        Slot->SetupAttachment(Character->GetRootComponent());
+        Slot->RegisterComponent();
+        if (!TestTrue(TEXT("Register universal slot"), Manager->RegisterSlot(Slot)))
+        {
+            return false;
+        }
+        SlotIds.Add(Slot->SlotId);
+    }
+
+    int32 Checked = 0;
+    auto CheckCombinations = [&](auto&& Recurse, int32 SlotIndex) -> bool
+    {
+        if (!SlotIds.IsValidIndex(SlotIndex))
+        {
+            ++Checked;
+            return true;
+        }
+        if (!Recurse(Recurse, SlotIndex + 1))
+        {
+            return false;
+        }
+        const FName SlotId = SlotIds[SlotIndex];
+        for (const ULimbDataAsset* Asset : Assets)
+        {
+            if (!TestTrue(TEXT("Mount in any slot"), Manager->AttachLimb(Asset->Data, SlotId))
+                || !Recurse(Recurse, SlotIndex + 1)
+                || !TestTrue(TEXT("Remove and free slot"), Manager->RemoveLimb(SlotId)))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    return CheckCombinations(CheckCombinations, 0) && TestEqual(TEXT("Six choices in five slots"), Checked, 7776);
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLimbSingleTorsoTest, "ErashuJam.Limbs.SingleTorsoPlacement",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
