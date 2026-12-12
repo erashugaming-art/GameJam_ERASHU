@@ -4,8 +4,11 @@
 #include "EnemyEncounterSubsystem.h"
 #include "EnemyHealthLink.h"
 #include "PondBossHealthWidget.h"
+#include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -21,6 +24,8 @@ constexpr float FillUpdateSeconds = 1.f / 30.f;
 // The engine cylinder is 100 units wide and 100 units tall.
 constexpr float DiscMeshRadius = 50.f;
 constexpr float DiscThickness = .02f;
+constexpr float AnimationUpdateSeconds = .1f;
+constexpr float MovingSpeed = 15.f;
 }
 
 UPondBossComponent::UPondBossComponent()
@@ -32,6 +37,101 @@ UPondBossComponent::UPondBossComponent()
         TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     DiscMesh = Cylinder.Get();
     DefaultMaterial = Material.Get();
+
+    static ConstructorHelpers::FObjectFinderOptional<USkeletalMesh> Heron(TEXT(
+        "/Game/MainJam/Boss/Heron/3-UzunGagaliBalikcilAnimated/SkeletalMeshes/3-UzunGagaliBalikcilAnimated.3-UzunGagaliBalikcilAnimated"));
+    static ConstructorHelpers::FObjectFinderOptional<UAnimSequence> HeronWalk(TEXT(
+        "/Game/MainJam/Boss/Heron/3-UzunGagaliBalikcilAnimated/SkeletalMeshes/3-UzunGagaliBalikcilAnimatedWalk.3-UzunGagaliBalikcilAnimatedWalk"));
+    static ConstructorHelpers::FObjectFinderOptional<UAnimSequence> HeronAttack(TEXT(
+        "/Game/MainJam/Boss/Heron/3-UzunGagaliBalikcilAnimated/SkeletalMeshes/3-UzunGagaliBalikcilAnimatedBeak_Attack.3-UzunGagaliBalikcilAnimatedBeak_Attack"));
+    BossMesh = Heron.Get();
+    WalkAnimation = HeronWalk.Get();
+    AttackAnimation = HeronAttack.Get();
+}
+
+void UPondBossComponent::ApplyAppearance(ACharacter& Owner)
+{
+    USkeletalMeshComponent* Body = Owner.GetMesh();
+    if (!BossMesh || !Body)
+    {
+        return;
+    }
+    // The shared enemy blueprint draws its body with other components; only the boss mesh should show.
+    TInlineComponentArray<UMeshComponent*> Meshes(&Owner);
+    for (UMeshComponent* Mesh : Meshes)
+    {
+        if (Mesh != Body)
+        {
+            Mesh->SetVisibility(false);
+        }
+    }
+    Body->SetSkeletalMesh(BossMesh);
+    Body->SetRelativeLocationAndRotation(MeshOffset, MeshRotation);
+    Body->SetRelativeScale3D(MeshScale);
+    Body->SetVisibility(true);
+    Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+    if (WalkAnimation)
+    {
+        Body->PlayAnimation(WalkAnimation, true);
+        bWalkPlaying = true;
+        GetWorld()->GetTimerManager().SetTimer(AnimationTimer, this, &ThisClass::UpdateAnimation, AnimationUpdateSeconds, true);
+    }
+}
+
+void UPondBossComponent::UpdateAnimation()
+{
+    const ACharacter* Owner = Cast<ACharacter>(GetOwner());
+    USkeletalMeshComponent* Body = Owner ? Owner->GetMesh() : nullptr;
+    if (!Body || !WalkAnimation || GetWorld()->GetTimeSeconds() < AttackAnimationEndsAt)
+    {
+        return;
+    }
+    if (!bWalkPlaying)
+    {
+        Body->PlayAnimation(WalkAnimation, true);
+        bWalkPlaying = true;
+    }
+    // Walk in place while chasing; freeze on the current pose when standing.
+    Body->SetPlayRate(Owner->GetVelocity().SizeSquared2D() > FMath::Square(MovingSpeed) ? 1.f : 0.f);
+}
+
+void UPondBossComponent::PlayAttackAnimation(float Rate)
+{
+    const ACharacter* Owner = Cast<ACharacter>(GetOwner());
+    USkeletalMeshComponent* Body = Owner ? Owner->GetMesh() : nullptr;
+    if (!Body || !AttackAnimation || Body->GetSkeletalMeshAsset() != BossMesh)
+    {
+        return;
+    }
+    Body->PlayAnimation(AttackAnimation, false);
+    Body->SetPlayRate(Rate);
+    bWalkPlaying = false;
+    AttackAnimationEndsAt = GetWorld()->GetTimeSeconds() + AttackAnimation->GetPlayLength() / Rate;
+}
+
+void UPondBossComponent::PlayAreaStrikeAnimation()
+{
+    // Peck towards the red circle so the beak comes down on it.
+    if (AActor* Owner = GetOwner())
+    {
+        const FVector Direction = (AreaCenter - Owner->GetActorLocation()).GetSafeNormal2D();
+        if (!Direction.IsNearlyZero())
+        {
+            Owner->SetActorRotation(FRotator(0.f, Direction.Rotation().Yaw, 0.f));
+        }
+    }
+    PlayAttackAnimation(AttackAnimationRate);
+}
+
+void UPondBossComponent::HandleEnemyWindup(ACharacter* Enemy, float Seconds)
+{
+    if (bActive && Enemy == GetOwner())
+    {
+        // Squeeze the peck into the windup so the beak lands with the melee hit.
+        const float Rate = Seconds > 0.f ? AttackAnimationHitTime / Seconds : AttackAnimationRate;
+        PlayAttackAnimation(FMath::Clamp(Rate, .5f, 4.f));
+    }
 }
 
 const FEncounterEnemyVariant& UPondBossComponent::GetBossVariant() const
@@ -61,6 +161,7 @@ void UPondBossComponent::BeginPlay()
     Owner->AddActorWorldOffset(FVector(0, 0, Owner->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - HalfHeightBefore));
     if (GetNetMode() != NM_DedicatedServer)
     {
+        ApplyAppearance(*Owner);
         AreaOuter = MakeDisc(TEXT("BossAreaOuter"), AreaOuterColor);
         AreaFill = MakeDisc(TEXT("BossAreaFill"), AreaFillColor);
     }
@@ -82,6 +183,7 @@ void UPondBossComponent::EndPlay(const EEndPlayReason::Type Reason)
     if (AEnemyEncounter* Active = Encounter.Get())
     {
         Active->OnPlayerDefeated.RemoveDynamic(this, &ThisClass::HandlePlayerDefeated);
+        Active->OnEnemyWindup.RemoveDynamic(this, &ThisClass::HandleEnemyWindup);
     }
     Super::EndPlay(Reason);
 }
@@ -135,6 +237,7 @@ void UPondBossComponent::TryRegister()
     Link->OnDamageApplied.AddUObject(this, &ThisClass::HandleDamageApplied);
     Link->OnDied.AddUObject(this, &ThisClass::HandleDied);
     Active->OnPlayerDefeated.AddUniqueDynamic(this, &ThisClass::HandlePlayerDefeated);
+    Active->OnEnemyWindup.AddUniqueDynamic(this, &ThisClass::HandleEnemyWindup);
 
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (bShowHealthBar && PC && PC->IsLocalController())
@@ -232,6 +335,17 @@ void UPondBossComponent::BeginAreaAttack()
     FTimerManager& Timers = GetWorld()->GetTimerManager();
     Timers.SetTimer(FillTimer, this, &ThisClass::UpdateAreaFill, FillUpdateSeconds, true);
     Timers.SetTimer(ImpactTimer, this, &ThisClass::ResolveAreaAttack, AreaWarningSeconds);
+    // Start the peck early enough that the beak touches the ground as the strike deals damage.
+    const float StrikeLead = AttackAnimationHitTime / FMath::Max(.1f, AttackAnimationRate);
+    const float StrikeAnimationDelay = AreaWarningSeconds - StrikeLead;
+    if (StrikeAnimationDelay > 0.f)
+    {
+        Timers.SetTimer(StrikeAnimationTimer, this, &ThisClass::PlayAreaStrikeAnimation, StrikeAnimationDelay);
+    }
+    else
+    {
+        PlayAreaStrikeAnimation();
+    }
     // Keeps the strike readable through the arena fog.
     Active->ShowArenaWarningCircle(AreaCenter, AreaRadius, AreaWarningSeconds);
     OnAreaAttackWarning.Broadcast(AreaCenter, AreaRadius, AreaWarningSeconds);

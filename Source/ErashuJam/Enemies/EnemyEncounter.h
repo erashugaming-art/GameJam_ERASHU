@@ -115,6 +115,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss", meta=(ClampMin="1", EditCondition="bSpawnBossOnFinalEvolution"))
     int32 EvolutionsBeforeBoss = 2;
 
+    // Test switch: starts the boss phase as soon as the player connects.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
+    bool bSpawnBossAtStart = false;
+
     // Empty uses Enemy Class. A Pond Boss component is added when the class has none.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
     TSoftClassPtr<ACharacter> BossClass;

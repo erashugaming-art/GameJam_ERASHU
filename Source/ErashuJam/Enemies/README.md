@@ -18,6 +18,7 @@ Yerleştirilmiş noktası bulunmayan otomatik prototip haritaları oyuncu çevre
 
 `BP_EnemyCharacter` sınıfından bir alt Blueprint (ör. `BP_Boss`) oluşturun ve ona **Pond Boss** bileşenini ekleyin. Boss'u haritaya yerleştirin veya oyun sırasında spawn edin; bileşen kendini aktif karşılaşmaya kaydeder ve diğer düşmanlarla aynı hareket, yakın saldırı, sağlık ve XP akışını kullanır.
 
+- Görünüm varsayılan olarak `/Game/MainJam/Boss/Heron` altındaki uzun gagalı balıkçıl modelidir. **Boss Mesh** karakterin `Mesh` bileşenine takılır, aktördeki diğer görünür mesh'ler gizlenir. **Mesh Offset / Rotation / Scale** modeli kapsüle hizalar. **Walk Animation** boss hareket ederken döner, durunca o pozda bekler. **Attack Animation** yakın saldırı hazırlığında ve alan saldırısı atılırken **Attack Animation Rate** hızında oynar.
 - **Body Scale** aktörü büyütür. Yakın saldırı menzili büyüyen kapsülün kenarından ölçülür.
 - **Health Scale**, **Damage Scale** ve **Speed Scale** varyant ölçekleriyle aynı şekilde uygulanır.
 - Boss kayıt olunca ekranın altında **Boss Name** ile birlikte kendi can barı açılır; ölünce kapanır.

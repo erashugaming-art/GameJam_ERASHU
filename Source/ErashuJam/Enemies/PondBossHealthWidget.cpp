@@ -15,7 +15,7 @@ constexpr float TrailSpeed = .6f;
 constexpr float BarMaxWidth = 760.f;
 constexpr float BarHeight = 20.f;
 constexpr float BarBottomMargin = 46.f;
-constexpr float Border = 3.f;
+constexpr float BarBorder = 3.f;
 }
 
 UPondBossHealthWidget::UPondBossHealthWidget(const FObjectInitializer& Initializer)
@@ -87,7 +87,7 @@ int32 UPondBossHealthWidget::NativePaint(const FPaintArgs& Args, const FGeometry
         }
     };
 
-    Box(Layer + 1, Origin - FVector2D(Border), FVector2D(Width, BarHeight) + FVector2D(Border * 2.f),
+    Box(Layer + 1, Origin - FVector2D(BarBorder), FVector2D(Width, BarHeight) + FVector2D(BarBorder * 2.f),
         FLinearColor(.02f, .015f, .02f, .9f));
     Box(Layer + 2, Origin, FVector2D(Width, BarHeight), FLinearColor(.16f, .03f, .04f, .95f));
     Box(Layer + 3, Origin, FVector2D(Width * TrailPercent, BarHeight), FLinearColor(1.f, .86f, .55f, .95f));

@@ -10,8 +10,10 @@ class ACharacter;
 class AController;
 class AEnemyEncounter;
 class UEnemyHealthLink;
+class UAnimSequence;
 class UMaterialInterface;
 class UPondBossHealthWidget;
+class USkeletalMesh;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -34,6 +36,36 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss")
     bool bShowHealthBar = true;
+
+    // Replaces the character's visuals. Other visible meshes on the actor are hidden. Defaults to the heron.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance")
+    TObjectPtr<USkeletalMesh> BossMesh;
+
+    // Relative to the capsule before Body Scale. The heron's feet sit at its pivot and its beak points along +Y.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance")
+    FVector MeshOffset = FVector(0.f, 0.f, -35.f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance")
+    FRotator MeshRotation = FRotator(0.f, -90.f, 0.f);
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance")
+    FVector MeshScale = FVector(1.f);
+
+    // Loops while the boss moves and holds still when it stops.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance")
+    TObjectPtr<UAnimSequence> WalkAnimation;
+
+    // Timed so the beak reaches the ground when a melee hit or an area strike lands.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance")
+    TObjectPtr<UAnimSequence> AttackAnimation;
+
+    // Seconds into Attack Animation where the beak touches the ground (0.66 for the heron's Beak_Attack).
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance", meta=(ClampMin="0"))
+    float AttackAnimationHitTime = .66f;
+
+    // Play rate for the area strike. Melee windups speed the animation up to match their shorter delay.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Appearance", meta=(ClampMin="0.1"))
+    float AttackAnimationRate = 1.2f;
 
     // Multiplies the actor's scale once at BeginPlay.
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Boss|Stats", meta=(ClampMin="0.1"))
@@ -124,6 +156,10 @@ private:
     FTimerHandle AttackTimer;
     FTimerHandle ImpactTimer;
     FTimerHandle FillTimer;
+    FTimerHandle AnimationTimer;
+    FTimerHandle StrikeAnimationTimer;
+    double AttackAnimationEndsAt = 0.;
+    bool bWalkPlaying = false;
     FVector AreaCenter = FVector::ZeroVector;
     double AreaStartedAt = 0.;
     int32 StrikesLeft = 0;
@@ -138,6 +174,11 @@ private:
     UStaticMeshComponent* MakeDisc(const TCHAR* Name, const FLinearColor& Color);
     FVector FindGround(const ACharacter& Target) const;
     void RefreshHealthBar();
+    void ApplyAppearance(ACharacter& Owner);
+    void UpdateAnimation();
+    void PlayAttackAnimation(float Rate);
+    void PlayAreaStrikeAnimation();
+    UFUNCTION() void HandleEnemyWindup(ACharacter* Enemy, float Seconds);
     void Shutdown();
     void HandleDamageApplied(AActor* Target, AController* DamageInstigator, float Damage);
     void HandleDied(AActor* Actor, AController* DamageInstigator);

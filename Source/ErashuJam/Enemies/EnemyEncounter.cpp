@@ -227,6 +227,10 @@ bool AEnemyEncounter::ConnectPlayer()
     ArenaVision->Start(*this, *PC, *Target, PlayerLimbs.Get(), VisionSettings);
     HandleUpgradeChanged();
     OnProgressChanged.Broadcast(Level, Experience, RequiredExperience());
+    if (bSpawnBossAtStart)
+    {
+        StartBossPhase();
+    }
     return true;
 }
 
