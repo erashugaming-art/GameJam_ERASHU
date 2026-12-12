@@ -313,6 +313,7 @@ if hasattr(unreal, 'EnemyEncounter'):
     setp(enc, ['prototype_auto_attack', 'b_prototype_auto_attack'], True)
     setp(enc, ['provide_prototype_limb_manager', 'b_provide_prototype_limb_manager'], True)
     setp(enc, ['allow_direct_arena_movement', 'b_allow_direct_arena_movement'], True)
+    enc.set_editor_property('spawn_max_distance', 3600.0)
     log('encounter enemy_class =', enc.get_editor_property('enemy_class'))
 else:
     log('EnemyEncounter class not available')
@@ -327,21 +328,35 @@ def region_of(x, y):
     return 'Kenar'
 
 if hasattr(unreal, 'PondSpawnPoint'):
+    def place_spawn_point(x, y, route, label):
+        point = eas.spawn_actor_from_class(unreal.PondSpawnPoint, W(x, y, 60))
+        point.set_actor_label(label)
+        point.set_folder_path('Oynanis/DogmaNoktalari')
+        point.set_editor_property('route', route)
+        point.set_editor_property('region', region_of(x, y))
+        point.set_editor_property('escape_anchor', True)
+        point.set_editor_property('allow_ground_escape', True)
+
     ring = perimeter(-70, 3)
     placed = 0
     for i in range(0, len(ring), max(1, len(ring) // 18)):
         x, y = ring[i]
         if (abs(x - 805) < 140 and abs(y - 168) < 100) or (abs(x - 488) < 110 and abs(y - 588) < 70):
             continue
-        p = eas.spawn_actor_from_class(unreal.PondSpawnPoint, W(x, y, 60))
-        reg = region_of(x, y)
-        p.set_actor_label('DogmaNoktasi_%s_%02d' % (reg, placed))
-        p.set_folder_path('Oynanis/DogmaNoktalari')
-        setp(p, ['route'], 'Rota_%02d' % placed)
-        setp(p, ['region'], reg)
-        setp(p, ['escape_anchor', 'b_escape_anchor'], True)
-        setp(p, ['allow_ground_escape', 'b_allow_ground_escape'], True)
+        place_spawn_point(x, y, 'Rota_%02d' % placed, 'DogmaNoktasi_%s_%02d' % (region_of(x, y), placed))
         placed += 1
+    # Shore points are too far from the riverbed to supply groups during play there.
+    for y in range(90, 591, 100):
+        for x in range(100, 901, 100):
+            if not inside(x, y, 30):
+                continue
+            if ((x - 805) / 128) ** 2 + ((y - 168) / 90) ** 2 <= 1:
+                continue
+            if ((x - 488) / 102) ** 2 + ((y - 588) / 62) ** 2 <= 1:
+                continue
+            route = 'Nehir_%d_%d' % (x, y)
+            place_spawn_point(x, y, route, 'DogmaNoktasi_' + route)
+            placed += 1
     log('spawn points', placed)
 else:
     log('PondSpawnPoint class not available')
