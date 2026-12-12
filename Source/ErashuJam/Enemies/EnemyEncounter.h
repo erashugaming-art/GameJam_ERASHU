@@ -76,6 +76,10 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Attack", meta=(ClampMin="1"))
     float MeleeRange = 145.f;
 
+    /** How fast regular enemies turn to face the player, in degrees per second. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Movement", meta=(ClampMin="1"))
+    float EnemyTurnRate = 540.f;
+
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Attack", meta=(ClampMin="0.1"))
     float WindupSeconds = .40f;
 

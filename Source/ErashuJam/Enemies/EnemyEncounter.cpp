@@ -3,6 +3,7 @@
 #include "EnemyHealthLink.h"
 #include "EnemyDefeatWidget.h"
 #include "../Limbs/LimbManagerComponent.h"
+#include "AIController.h"
 #include "AITypes.h"
 #include "EnemyEncounterSubsystem.h"
 #include "PondSpawnDirector.h"
@@ -291,6 +292,16 @@ bool AEnemyEncounter::RegisterEnemy(ACharacter* Enemy, const FEncounterEnemyVari
     {
         Controller->StopMovement();
     }
+    // Regular enemies turn smoothly towards their AI focus (the player, set in UpdateEnemy) instead of
+    // keeping their spawn yaw. The boss aims its own strikes, so it keeps its rotation handling.
+    if (!Enemy->FindComponentByClass<UPondBossComponent>())
+    {
+        Enemy->bUseControllerRotationYaw = false;
+        UCharacterMovementComponent* Movement = Enemy->GetCharacterMovement();
+        Movement->bOrientRotationToMovement = false;
+        Movement->bUseControllerDesiredRotation = true;
+        Movement->RotationRate = FRotator(0.f, EnemyTurnRate, 0.f);
+    }
     Link->OnDied.AddUObject(this, &ThisClass::HandleEnemyDeath, Enemy);
     Link->OnDamageApplied.AddUObject(this, &ThisClass::HandleDamageApplied);
     Enemy->OnEndPlay.AddUniqueDynamic(this, &ThisClass::HandleEnemyEndPlay);
@@ -341,7 +352,9 @@ bool AEnemyEncounter::RegisterEnemy(ACharacter* Enemy, const FEncounterEnemyVari
             USkeletalMeshComponent* Visual = NewObject<USkeletalMeshComponent>(Enemy, TEXT("PondEnemyVisual"));
             Visual->SetupAttachment(Capsule);
             Visual->SetSkeletalMesh(Mesh);
-            Visual->SetRelativeRotation(FRotator::ZeroRotator);
+            // The pond enemy meshes are authored facing +Y (head/mandibles on +Y, tail/abdomen on -Y),
+            // while the actor's forward is +X. Without this yaw they walk sideways.
+            Visual->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
             const FBoxSphereBounds Bounds = Mesh->GetBounds();
             const float LongestSide = 2.f * Bounds.BoxExtent.GetMax();
             const float Scale = LongestSide > UE_SMALL_NUMBER
@@ -638,6 +651,11 @@ void AEnemyEncounter::UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharac
     if (!Controller)
     {
         return;
+    }
+    if (AAIController* AI = Cast<AAIController>(Controller); AI && AI->GetFocusActor() != &Target
+        && !Enemy.FindComponentByClass<UPondBossComponent>())
+    {
+        AI->SetFocus(&Target);
     }
     if (State.bNotifyCombatReady && Now >= State.NextAttackAt)
     {
