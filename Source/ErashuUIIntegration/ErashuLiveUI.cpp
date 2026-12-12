@@ -1,4 +1,6 @@
 #include "ErashuLiveUI.h"
+#include "ErashuLimbWheel.h"
+#include "Fonts/FontMeasure.h"
 #include "Modules/ModuleManager.h"
 #include "Limbs/LimbManagerComponent.h"
 #include "Limbs/LimbSlotComponent.h"
@@ -210,7 +212,26 @@ TSharedRef<SWidget> UErashuLiveLimbWidget::RebuildWidget()
             };
         }
     }
-    return Assembly ? Assembly->TakeWidget() : Super::RebuildWidget();
+    if (!Assembly)
+        return Super::RebuildWidget();
+    Assembly->TakeWidget(); // Initialize the read-only 3D scene and validated session.
+    RadialIcons.Empty();
+    for (const auto &Option : Manager->GetCurrentOptions())
+    {
+        UTexture2D *Icon = Option.Icon;
+        if (!Icon)
+        {
+            const TCHAR *Path = Option.Type == ELimbType::Arm   ? TEXT("/Game/UIUX/Revision2/Art/T_Arm.T_Arm")
+                                : Option.Type == ELimbType::Leg ? TEXT("/Game/UIUX/Revision2/Art/T_Leg.T_Leg")
+                                                                : TEXT("/Game/UIUX/Revision2/Art/T_Shell.T_Shell");
+            Icon = LoadObject<UTexture2D>(nullptr, Path);
+        }
+        RadialIcons.Add(Icon);
+    }
+    if (Assembly->Preview)
+        Assembly->Preview->Zoom(3);
+    SAssignNew(Wheel, SErashuLimbWheel).Owner(this);
+    return Wheel.ToSharedRef();
 }
 bool UErashuLiveLimbWidget::Commit(const TMap<FName, FName> &Draft, FText &Error)
 {
@@ -271,6 +292,112 @@ class FLiveSlotShortcuts : public IInputProcessor
         return Widget.IsValid() && Widget->HandleSlotShortcut(E);
     }
 };
+int32 UErashuLiveLimbWidget::GetRadialCount() const
+{
+    if (!Manager || !Assembly)
+        return 0;
+    if (RadialStage == 0)
+        return Manager->GetCurrentOptions().Num() + (Assembly->OnFusion ? 1 : 0);
+    if (RadialChoice == Manager->GetCurrentOptions().Num())
+        return 1;
+    return Assembly->SessionDefinition ? Assembly->SessionDefinition->Mounts.Num() : 0;
+}
+bool UErashuLiveLimbWidget::CanChooseRadial(int32 I) const
+{
+    if (!Manager || !Assembly || I < 0 || I >= GetRadialCount())
+        return false;
+    if (RadialStage == 0)
+        return true;
+    auto O = Manager->GetCurrentOptions();
+    if (RadialChoice == O.Num())
+        return Manager->GetAvailableFusion() != ELimbFusion::None;
+    return O.IsValidIndex(RadialChoice) &&
+           Manager->CanPlaceUpgradeAt(O[RadialChoice], Assembly->SessionDefinition->Mounts[I].Id);
+}
+bool UErashuLiveLimbWidget::RadialReducedMotion() const
+{
+    auto *GI = GetGameInstance();
+    auto *Model = GI ? GI->GetSubsystem<UErashuUISubsystem>() : nullptr;
+    return Model && Model->Committed.ReducedMotion;
+}
+UObject *UErashuLiveLimbWidget::GetRadialIcon(int32 I) const
+{
+    int32 Index = RadialStage == 0 ? I : RadialChoice;
+    return RadialIcons.IsValidIndex(Index) ? RadialIcons[Index].Get() : nullptr;
+}
+FString UErashuLiveLimbWidget::GetRadialLabel(int32 I) const
+{
+    if (!Manager || I < 0 || I >= GetRadialCount())
+        return FString();
+    auto O = Manager->GetCurrentOptions();
+    if (RadialStage == 0)
+        return O.IsValidIndex(I)
+                   ? (O[I].DisplayName.IsEmpty() ? Live::TypeName(O[I].Type) : O[I].DisplayName.ToString())
+                   : TEXT("Birleşim");
+    if (RadialChoice == O.Num())
+        return TEXT("Birleştir");
+    return Live::SlotName(Assembly->SessionDefinition->Mounts[I].Id).ToString();
+}
+FString UErashuLiveLimbWidget::GetRadialStatus() const
+{
+    if (!RadialError.IsEmpty())
+        return RadialError;
+    if (!Manager)
+        return TEXT("Oyuncu bağlantısı bekleniyor");
+    auto O = Manager->GetCurrentOptions();
+    if (RadialStage == 0)
+    {
+        if (O.IsValidIndex(RadialHover))
+            return O[RadialHover].Description.ToString();
+        return TEXT("Oyun duraklatıldı · Bir uzuv seç");
+    }
+    if (RadialChoice == O.Num())
+        return Assembly->FusionLabel + TEXT(" · İkinci seçimde uygulanır");
+    return O.IsValidIndex(RadialChoice) ? GetRadialLabel(RadialHover) + TEXT(" · ") +
+                                              Live::TypeName(O[RadialChoice].Type) + TEXT(" için bağlantı seç")
+                                        : FString();
+}
+void UErashuLiveLimbWidget::HoverRadial(int32 I)
+{
+    RadialHover = I;
+    if (!Assembly || !Assembly->Preview || RadialStage != 1)
+        return;
+    auto Loadout = Assembly->InitialLoadout;
+    auto O = Manager ? Manager->GetCurrentOptions() : TArray<FLimbData>();
+    if (O.IsValidIndex(RadialChoice) && CanChooseRadial(I))
+        Loadout.Add(Assembly->SessionDefinition->Mounts[I].Id, O[RadialChoice].Id);
+    Assembly->Preview->SetLoadout(Loadout);
+}
+bool UErashuLiveLimbWidget::ChooseRadial(int32 I)
+{
+    if (!IsActivated() || !Manager || !Assembly || Assembly->HasOpenDialog())
+        return false;
+    if (!CanChooseRadial(I))
+    {
+        RadialError = TEXT("Bu bağlantı dolu veya seçilen uzva uygun değil.");
+        return false;
+    }
+    RadialError.Empty();
+    if (RadialStage == 0)
+    {
+        RadialChoice = I;
+        auto O = Manager->GetCurrentOptions();
+        if (O.IsValidIndex(I) && !Manager->SelectLimb(I))
+            return false;
+        RadialStage = 1;
+        RadialHover = INDEX_NONE;
+        return true;
+    }
+    if (RadialChoice == Manager->GetCurrentOptions().Num())
+        return ConfirmFusion();
+    auto Draft = Assembly->InitialLoadout;
+    Draft.Add(Assembly->SessionDefinition->Mounts[I].Id, Manager->GetCurrentOptions()[RadialChoice].Id);
+    FText Error;
+    bool Result = Commit(Draft, Error);
+    if (!Result)
+        RadialError = Error.ToString();
+    return Result;
+}
 bool UErashuLiveLimbWidget::QuickAttach(int32 I)
 {
     if (!Manager || !Assembly || Assembly->HasOpenDialog() || !IsActivated())
@@ -288,8 +415,7 @@ bool UErashuLiveLimbWidget::QuickAttach(int32 I)
 }
 bool UErashuLiveLimbWidget::HandleSlotShortcut(const FKeyEvent &E)
 {
-    if (!IsActivated() || !IsInViewport() || !Manager || !Assembly || Assembly->HasOpenDialog() ||
-        Manager->GetSelectedOption() == INDEX_NONE)
+    if (!IsActivated() || !IsInViewport() || !Manager || !Assembly || Assembly->HasOpenDialog())
         return false;
     auto User = GetOwningLocalPlayer() ? GetOwningLocalPlayer()->GetSlateUser() : nullptr;
     if (!User || uint32(User->GetUserIndex()) != E.GetUserIndex())
@@ -301,7 +427,7 @@ bool UErashuLiveLimbWidget::HandleSlotShortcut(const FKeyEvent &E)
         if (E.GetKey() == Keys[I] || E.GetKey() == Numpad[I])
         {
             if (!E.IsRepeat())
-                QuickAttach(I);
+                ChooseRadial(I);
             return true;
         }
     return false;
@@ -325,7 +451,8 @@ void UErashuLiveLimbWidget::NativeOnActivated()
     if (Assembly)
     {
         Assembly->BeginEditing();
-        Assembly->FocusInspection();
+        if (Wheel)
+            FSlateApplication::Get().SetKeyboardFocus(Wheel);
     }
 }
 void UErashuLiveLimbWidget::NativeTick(const FGeometry &G, float D)
@@ -335,7 +462,8 @@ void UErashuLiveLimbWidget::NativeTick(const FGeometry &G, float D)
     {
         FocusDelay -= D;
         if (FocusDelay <= 0 && Assembly)
-            Assembly->FocusInspection();
+            if (Wheel)
+                FSlateApplication::Get().SetKeyboardFocus(Wheel);
     }
 }
 void UErashuLiveLimbWidget::NativeOnDeactivated()
@@ -360,13 +488,42 @@ FReply UErashuLiveLimbWidget::NativeOnPreviewKeyDown(const FGeometry &G, const F
 }
 bool UErashuLiveLimbWidget::RequestBack()
 {
-    return Assembly && Assembly->HandleBack();
+    if (RadialStage == 1)
+    {
+        RadialStage = 0;
+        RadialChoice = INDEX_NONE;
+        RadialHover = INDEX_NONE;
+        RadialError.Empty();
+        if (Assembly) {
+            Assembly->UndoSession();
+            if (Assembly->Preview) Assembly->Preview->SetLoadout(Assembly->InitialLoadout);
+        }
+        if (Manager)
+            Manager->BackToOptions();
+        return true;
+    }
+    if (Manager)
+    {
+        Manager->CancelPlacement();
+        return true;
+    }
+    return false;
+}
+void UErashuLiveLimbWidget::ReleaseSlateResources(bool bReleaseChildren)
+{
+    if (Wheel) Wheel->Portrait.SetResourceObject(nullptr);
+    Wheel.Reset();
+    if (Assembly) static_cast<UVisual *>(Assembly.Get())->ReleaseSlateResources(true);
+    Super::ReleaseSlateResources(bReleaseChildren);
 }
 void UErashuLiveLimbWidget::NativeDestruct()
 {
+    if (Wheel) Wheel->Portrait.SetResourceObject(nullptr);
     RemoveShortcuts();
     if (Assembly && Assembly->Preview)
         Assembly->Preview->Destroy();
+    // This session is not a visible UMG child; release its cached text layouts before ICU shutdown.
+    if (Assembly) static_cast<UVisual *>(Assembly.Get())->ReleaseSlateResources(true);
     Super::NativeDestruct();
 }
 AErashuLiveUI::AErashuLiveUI()

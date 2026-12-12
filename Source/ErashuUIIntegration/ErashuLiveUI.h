@@ -13,6 +13,7 @@ class UInputMappingContext;
 class UBorder;
 class UProgressBar;
 class UTextBlock;
+class SErashuLimbWheel;
 UCLASS()
 class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
 {
@@ -23,6 +24,18 @@ class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
     UFUNCTION(BlueprintCallable) bool ConfirmFusion();
     UFUNCTION(BlueprintCallable) bool QuickAttach(int32 SlotIndex);
     UFUNCTION(BlueprintCallable) bool RequestBack();
+    UFUNCTION(BlueprintCallable) bool ChooseRadial(int32 Index);
+    UFUNCTION(BlueprintPure) int32 GetRadialStage() const
+    {
+        return RadialStage;
+    }
+    UFUNCTION(BlueprintPure) int32 GetRadialCount() const;
+    UFUNCTION(BlueprintPure) bool CanChooseRadial(int32 Index) const;
+    FString GetRadialLabel(int32 Index) const;
+    UObject *GetRadialIcon(int32 Index) const;
+    bool RadialReducedMotion() const;
+    FString GetRadialStatus() const;
+    void HoverRadial(int32 Index);
     bool HandleSlotShortcut(const FKeyEvent &Event);
     UFUNCTION(BlueprintPure) UErashuAssemblyPanel *GetAssembly() const
     {
@@ -37,8 +50,15 @@ class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
     virtual TOptional<FUIInputConfig> GetDesiredInputConfig() const override;
     virtual FReply NativeOnPreviewKeyDown(const FGeometry &, const FKeyEvent &) override;
     virtual void NativeDestruct() override;
+    virtual void ReleaseSlateResources(bool bReleaseChildren) override;
 
   private:
+    UPROPERTY(Transient) TArray<TObjectPtr<UTexture2D>> RadialIcons;
+    TSharedPtr<SErashuLimbWheel> Wheel;
+    int32 RadialStage = 0;
+    int32 RadialChoice = INDEX_NONE;
+    int32 RadialHover = INDEX_NONE;
+    FString RadialError;
     TSharedPtr<IInputProcessor> ShortcutInput;
     void RemoveShortcuts();
     bool bCommitting = false;

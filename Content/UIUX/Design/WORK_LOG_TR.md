@@ -138,3 +138,15 @@
 - Native Editor Automation: 5 başarılı, 0 başarısız. Ekibin Client EncounterFlow ve JamUpgradeFlow testleri de geçti; EncounterFlow içinde mevcut navigasyon/world teardown uyarıları var, test hatası yok. Windows/Shipping paketlemesi çalıştırılmadı.
 - Vulkan penceresinde gerçek karakter kopyası ve 5 pin görüldü; karttan pine sürükleme ile duraklatılmış dünyada 3D taslağın güncellendiği görsel olarak doğrulandı.
 - Son bütünlük raporu, test çıktıları, ekran görüntüleri ve değişiklik özetleri mesaj yedeğinde saklanır. Geri alma için after.json ile mevcut dosyalar eşleştirilerek sonradan yapılmış ekip değişiklikleri korunmalıdır.
+
+## İki aşamalı dairesel uzuv seçimi — 2026-12-12
+
+- Talep: GTA V silah halkasına benzer, duraklatma/bulanıklık, merkezde gerçek karakter, iki seçimle takma ve 1–5 kısayolları. İlk aşama uzuv; ikinci aşama gerçek beş soket. İkinci halkada seçili uzvun ikonu soket dilimlerinde gösterilir.
+- Kullanıcının güncelleme talimatıyla geliştirme durdurulup ayrı stash/kopya alındı; asıl main ef6a7ae → dc0309e fast-forward yapıldı. Dalga, görüş ve can HUD güncellemeleri korundu. Header'daki forward declaration çakışması her iki taraf korunarak çözüldü; stash yedek olarak silinmedi.
+- Yalnızca canlı uzuv widget'ının sunumu/girişleri değişti; gameplay/Config/varlık dosyası düzenlenmedi. Yeni SErashuLimbWheel çizim/giriş katmanı mevcut doğrulanan Commit yolunu çağırır. Hover gerçek envanteri değiştirmez.
+- Numaralar/numpad her aşamada çalışır, repeat ikinci aşamayı tetiklemez. Esc/sağ tık geri; geçersiz seçim aşamayı ilerletmez. Dolu/uyumsuz soketler pasif; birleşim iki seçimle erişilir. Animasyonlar ReducedMotion tercihini izler.
+- Güncel kodda Development Editor derlemesi ve 11 gerçek oyun akışı kontrolü geçti. Fare/numpad dilim seçimleri, model/soket önizlemesi, blur ve duraklatma görsel olarak kontrol edildi.
+- Altı Client testinden can HUD, havuz görüşü, dalga ve tehdit defteri testleri geçti. EncounterFlow ve JamUpgradeFlow aynı güncel tabanda radial değişiklikler olmadan da aynı hataları verdi; baseline ve radial raporları yedekte ayrı tutulur. Ekip testleri bu çalışma için değiştirilmedi.
+- Tam işlem/yedek kayıt konumu current-radial.txt ile işaretlenen mesaj klasörüdür. Entegrasyon öncesi kopyalar, güncel dc0309e kaynak tabanı ve son farklar ayrı tutulur; geri alma ekip güncellemelerini kaldırmamalıdır.
+
+- Ek kapanış incelemesi: testin 11 kontrolü geçtikten sonra NullRHI Python editörü kapanışında ICU TextBiDi/FSlateTextLayout temizliğinde invalid pointer oluştu. Aynı güncel dc0309e tabanı, radial kodu tamamen çıkarılıp yeniden derlenerek aynı PIE senaryosunda denendi: 11 kontrol geçti, kapanış aynı invalid pointer hatasıyla sonlandı. Bu mevcut otomasyon kapanış sorunu olarak ayrı kaydedilir; temiz kapanış başarısı iddia edilmez. Test kaynakları ve baseline-pie-shutdown.log yedektedir.

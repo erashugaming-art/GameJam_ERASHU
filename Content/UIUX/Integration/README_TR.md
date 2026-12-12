@@ -10,16 +10,18 @@
 - Esc veya yeniden atanan duraklatma tuşu: oyun gerçekten durur. Ayarlardan dönüş, devam ve ana menü onayı bağlıdır.
 - XP ile seviye yükselince ekibin `LimbManagerComponent` sistemi bizim CommonUI 3D ekranını açar.
 - Katalog, o geliştirme hakkı için gerçek oyunun ürettiği seçeneklerden gelir. Pinler gerçek `LimbSlotComponent` konumlarından okunur.
-- Parçayı pine sürüklemek sadece 3D taslağı değiştirir. **Bedenini onayla** mevcut `SelectLimb → PreviewLimb → ConfirmPlacement` yolunu kullanır; gerçek karaktere parça takılır.
-- **1–5/numpad** hızlı takma mevcut gameplay fonksiyonuyla korunur. Bir kart seçildikten sonra kullanılabilir. Dolu yuva reddedilir. Vazgeç/onay diyaloğu açıkken hızlı tuşlar işlem yapmaz.
-- Geri al ve pin dışına bırakma gerçek karakteri değiştirmez. Canlı geliştirme sırasında takılı eski parçalar taşınmaz/sökülmez; bu, ekibin ekleme kurallarını korur. Önceki bağımsız UI atölyesindeki serbest düzenleme akışı ayrıca korunur.
-- Beş parçada evrim ve kanat birleşimi gameplay tarafından hesaplanır. Birleşim seçeneği mevcutsa 3D ekranda onayla kullanılabilir.
+- Canlı geliştirme ekranı iki aşamalı dairesel menüdür. İlk halkada uzvu, ikinci halkada soketi seç: ikinci geçerli seçim anında takar ve oyuna döndürür. Ayrı bir onay düğmesi yoktur.
+- Oyun ekran boyunca duraklar; arka plan Slate Background Blur ile bulanıklaşır. Merkezde gerçek karakterin ayrı 3D kopyası, ikinci aşamada gerçek soket pinleri bulunur. Bir dilimin üzerine gelmek sadece görsel taslak oluşturur.
+- **1–5/numpad** mevcut aşamadaki numaralı dilimi seçer. Fare ve klavye karıştırılabilir. Tuş basılı tutulunca tekrarlanan olay ikinci aşamayı otomatik onaylamaz.
+- **Sağ tık/Esc** ikinci aşamadan uzuv seçimine döner; ilk aşamada vazgeçip oyuna döner. Dairenin ortasına/dışına tıklama işlem yapmaz. Dolu veya uygun olmayan soketler pasiftir; gameplay doğrulaması aşılamaz.
+- Takma yine mevcut `SelectLimb → PreviewLimb → ConfirmPlacement` yolunu kullanır. Mevcut parçalar değişmez. Bağımsız sandbox levelindeki sürükle-bırak atölyesi korunur.
+- Beş parçada evrim ve kanat birleşimi gameplay tarafından hesaplanır. Birleşim seçeneği mevcutsa ilk halkadaki Birleşim → ikinci halkadaki Birleştir seçimiyle kullanılabilir.
 - Gerçek ölüm, tasarlanmış yenilgi ekranına geçer. Yeniden başla/R aynı leveli taze karakterle doğrudan tekrar başlatır.
 - **L** geliştirme kısayolu, ekibin prototipi gibi geliştirme derlemelerinde bulunur. Shipping'de geliştirme ekranı XP ödülüyle açılır. **Q** kanat yeteneği mevcut sistemde kalır ve ayarlardan yeniden atanabilir.
 
 ## Ayarlar
 
-Kaydedilmiş UI tercihleri aynı SaveGame kaydını kullanır. Canlı kontrollerde, aktif giriş bağlamında gerçekten bulunan eylemler gösterilir; desteklenmeyen WASD/zıplama ayarları vaat edilmez. Fare hassasiyeti ve ters Y, 3D incelemede de kullanılır.
+Kaydedilmiş UI tercihleri aynı SaveGame kaydını kullanır. Canlı kontrollerde, aktif giriş bağlamında gerçekten bulunan eylemler gösterilir; desteklenmeyen WASD/zıplama ayarları vaat edilmez. Fare hassasiyeti ve ters Y, sandbox 3D incelemede kullanılır. Canlı menüde hareket azaltma tercihi geçiş/hover animasyonlarını kapatır.
 
 Giriş varlıkları değiştirilmez. Aktif oyun Mapping Context'lerinin runtime kopyaları hazırlanır; öncelikler ve eksen/trigger modifiyerleri korunur. CommonUI, oyunda **All**, menü ve 3D seçimde **Menu** yapılandırmasını kullanır. Yeniden başlatma sonrasında fare girişinin oyuna ulaşması ayrıca test edilmiştir.
 
