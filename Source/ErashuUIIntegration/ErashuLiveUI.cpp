@@ -757,8 +757,9 @@ bool AErashuLiveUI::HandleLiveShortcut(const FKeyEvent& Event)
         return false;
     FWidgetPath Path;
     FSlateApplication::Get().GeneratePathToWidgetUnchecked(Focused.ToSharedRef(), Path);
-    auto Layers = LocalPlayer->ViewportClient->GetGameLayerManager();
-    if (!Path.ContainsWidget(Viewport.Get()) && (!Layers || !Path.ContainsWidget(&Layers->AsWidget().Get())))
+    auto LayerManager = LocalPlayer->ViewportClient->GetGameLayerManager();
+    if (!Path.ContainsWidget(Viewport.Get()) &&
+        (!LayerManager || !Path.ContainsWidget(&LayerManager->AsWidget().Get())))
         return false;
     if (IsLevelKey)
     {
