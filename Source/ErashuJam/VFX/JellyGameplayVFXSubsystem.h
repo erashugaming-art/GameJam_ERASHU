@@ -9,8 +9,7 @@ class UDamageType;
 class UNiagaraSystem;
 
 /**
- * Plays the jelly gameplay VFX without touching other systems:
- * - a water trail behind the player while walking (timer, not Tick)
+ * Plays the jelly gameplay hit VFX:
  * - a hit burst when the player takes damage
  * - a hit burst when any other pawn (enemies) takes damage
  * Damage is observed through the engine's AActor::OnTakeAnyDamage delegate,
@@ -28,21 +27,13 @@ public:
 
 private:
 	UPROPERTY()
-	TObjectPtr<UNiagaraSystem> TrailSystem;
-
-	UPROPERTY()
 	TObjectPtr<UNiagaraSystem> PlayerHitSystem;
 
 	UPROPERTY()
 	TObjectPtr<UNiagaraSystem> EnemyHitSystem;
 
 	FDelegateHandle ActorSpawnedHandle;
-	FTimerHandle TrailTimer;
-	FVector LastTrailLocation = FVector::ZeroVector;
-	bool bHasLastTrailLocation = false;
-
 	void WatchActor(AActor* Actor);
-	void UpdateTrail();
 
 	UFUNCTION()
 	void HandleDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,

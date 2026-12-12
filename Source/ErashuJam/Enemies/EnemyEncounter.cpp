@@ -8,9 +8,11 @@
 #include "PondSpawnDirector.h"
 #include "PondCombatFeedbackWidget.h"
 #include "PondEnemy.h"
+#include "PondAttackVisual.h"
 #include "GameFramework/Controller.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
@@ -286,22 +288,75 @@ bool AEnemyEncounter::RegisterEnemy(ACharacter* Enemy, const FEncounterEnemyVari
     const TArray<FEncounterEnemyVariant>& AppearanceVariants = SpawnData ? SpawnData->Variants : Variants;
     const FEncounterEnemyVariant* Appearance = Variant ? Variant :
         (AppearanceVariants.IsEmpty() ? nullptr : &AppearanceVariants[0]);
-    if (Appearance && Appearance->MarkerMesh && GetNetMode() != NM_DedicatedServer)
+    if (Appearance && GetNetMode() != NM_DedicatedServer)
     {
+        // Placed encounter actors can retain an older serialized variant array. Fill new
+        // animation references from the C++ defaults without changing their other settings.
+        static const TArray<FEncounterEnemyVariant> DefaultAppearances = MakeDefaultPondVariants();
+        const FEncounterEnemyVariant* DefaultAppearance = DefaultAppearances.FindByPredicate(
+            [Appearance](const FEncounterEnemyVariant& Entry) { return Entry.Id == Appearance->Id; });
+        const TSoftObjectPtr<UAnimationAsset> MoveAnimation = !Appearance->LoopAnimation.IsNull()
+            ? Appearance->LoopAnimation : DefaultAppearance ? DefaultAppearance->LoopAnimation
+                : TSoftObjectPtr<UAnimationAsset>();
+        const TSoftObjectPtr<UAnimationAsset> AttackAnimation = !Appearance->AttackAnimation.IsNull()
+            ? Appearance->AttackAnimation : DefaultAppearance ? DefaultAppearance->AttackAnimation
+                : TSoftObjectPtr<UAnimationAsset>();
         UCapsuleComponent* Capsule = Enemy->GetCapsuleComponent();
-        UStaticMeshComponent* Marker = NewObject<UStaticMeshComponent>(Enemy, TEXT("PondEnemyMarker"));
-        Marker->SetupAttachment(Capsule);
-        Marker->SetAbsolute(false, true, true);
-        Marker->SetRelativeLocation(FVector(0, 0, Capsule->GetUnscaledCapsuleHalfHeight() + 45.f));
-        Marker->SetRelativeRotation(Appearance->MarkerRotation);
-        Marker->SetRelativeScale3D(Appearance->MarkerScale);
-        Marker->SetStaticMesh(Appearance->MarkerMesh);
-        Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Marker->SetGenerateOverlapEvents(false);
-        Marker->SetCanEverAffectNavigation(false);
-        Marker->SetCastShadow(false);
-        Enemy->AddInstanceComponent(Marker);
-        Marker->RegisterComponent();
+        if (USkeletalMesh* Mesh = Appearance->VisualMesh.LoadSynchronous())
+        {
+            USkeletalMeshComponent* Visual = NewObject<USkeletalMeshComponent>(Enemy, TEXT("PondEnemyVisual"));
+            Visual->SetupAttachment(Capsule);
+            Visual->SetSkeletalMesh(Mesh);
+            // Keep the imported rig aligned with Unreal's +X character forward axis.
+            Visual->SetRelativeRotation(FRotator::ZeroRotator);
+            const FBoxSphereBounds Bounds = Mesh->GetBounds();
+            const float LongestSide = 2.f * Bounds.BoxExtent.GetMax();
+            const float Scale = LongestSide > UE_SMALL_NUMBER
+                ? FMath::Clamp(150.f / LongestSide, .01f, 10.f) : 1.f;
+            Visual->SetRelativeScale3D(FVector(Scale));
+            Visual->SetRelativeLocation(FVector(0.f, 0.f, -Bounds.Origin.Z * Scale));
+            Visual->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Visual->SetGenerateOverlapEvents(false);
+            Visual->SetCanEverAffectNavigation(false);
+            Enemy->AddInstanceComponent(Visual);
+            Visual->RegisterComponent();
+            State.Visual = Visual;
+            State.MoveAnimation = MoveAnimation;
+            State.AttackAnimation = AttackAnimation.IsNull() ? MoveAnimation : AttackAnimation;
+            Visual->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+            if (UAnimationAsset* Animation = MoveAnimation.LoadSynchronous())
+            {
+                Visual->PlayAnimation(Animation, true);
+            }
+            Enemy->GetMesh()->SetVisibility(false);
+            // The source enemy Blueprint includes a spherical prototype visual inside
+            // the imported lobster. Keep the capsule for collision, hide old visuals.
+            TArray<UStaticMeshComponent*> PrototypeMeshes;
+            Enemy->GetComponents<UStaticMeshComponent>(PrototypeMeshes);
+            for (UStaticMeshComponent* PrototypeMesh : PrototypeMeshes)
+            {
+                if (PrototypeMesh)
+                {
+                    PrototypeMesh->SetVisibility(false, true);
+                }
+            }
+        }
+        else if (Appearance->MarkerMesh)
+        {
+            UStaticMeshComponent* Marker = NewObject<UStaticMeshComponent>(Enemy, TEXT("PondEnemyMarker"));
+            Marker->SetupAttachment(Capsule);
+            Marker->SetAbsolute(false, true, true);
+            Marker->SetRelativeLocation(FVector(0, 0, Capsule->GetUnscaledCapsuleHalfHeight() + 45.f));
+            Marker->SetRelativeRotation(Appearance->MarkerRotation);
+            Marker->SetRelativeScale3D(Appearance->MarkerScale);
+            Marker->SetStaticMesh(Appearance->MarkerMesh);
+            Marker->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Marker->SetGenerateOverlapEvents(false);
+            Marker->SetCanEverAffectNavigation(false);
+            Marker->SetCastShadow(false);
+            Enemy->AddInstanceComponent(Marker);
+            Marker->RegisterComponent();
+        }
     }
     return true;
 }
@@ -341,6 +396,10 @@ void AEnemyEncounter::Pulse()
     {
         AutoAttack(Target, Now);
     }
+    if (bPrototypeAutoAttack && Now <= DragonBreathEndAt)
+    {
+        UpdateDragonBreath(Target, Now);
+    }
 }
 
 int32 AEnemyEncounter::GetActiveThreat() const
@@ -368,6 +427,18 @@ void AEnemyEncounter::HandleUpgradeFinished(bool, FName)
 
 void AEnemyEncounter::UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharacter& Target, double Now)
 {
+    if (State.ResumeMoveAnimationAt > 0 && Now >= State.ResumeMoveAnimationAt)
+    {
+        State.ResumeMoveAnimationAt = 0;
+        if (USkeletalMeshComponent* Visual = State.Visual.Get())
+        {
+            if (UAnimationAsset* Move = State.MoveAnimation.LoadSynchronous())
+            {
+                Visual->PlayAnimation(Move, true);
+                Visual->SetPlayRate(1.f);
+            }
+        }
+    }
     AController* Controller = Enemy.GetController();
     if (!Controller)
     {
@@ -400,6 +471,16 @@ void AEnemyEncounter::UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharac
         if (Now >= State.NextAttackAt)
         {
             State.StrikeAt = Now + FMath::Max(.1f, WindupSeconds);
+            if (USkeletalMeshComponent* Visual = State.Visual.Get())
+            {
+                if (UAnimationAsset* Attack = State.AttackAnimation.LoadSynchronous())
+                {
+                    const float AnimationSeconds = FMath::Max(.1f, WindupSeconds) + .2f;
+                    Visual->PlayAnimation(Attack, false);
+                    Visual->SetPlayRate(FMath::Max(.1f, Attack->GetPlayLength() / AnimationSeconds));
+                    State.ResumeMoveAnimationAt = Now + AnimationSeconds;
+                }
+            }
 #if ENABLE_DRAW_DEBUG
             if (bPrototypeAutoAttack && !ArenaVision->CanDrawWarnings())
             {
@@ -492,6 +573,8 @@ void AEnemyEncounter::AutoAttack(ACharacter& Target, double Now)
     });
 
     int32 TargetsLeft = GetAutoAttackTargetLimit();
+    const ELimbLifeForm Form = PlayerLimbs.IsValid()
+        ? PlayerLimbs->ActiveLifeForm : ELimbLifeForm::Axolotl;
     for (const FAutoAttackCandidate& Candidate : Candidates)
     {
         ACharacter* Enemy = Candidate.Enemy.Get();
@@ -499,14 +582,82 @@ void AEnemyEncounter::AutoAttack(ACharacter& Target, double Now)
         {
             continue;
         }
+        const FVector Direction = (Enemy->GetActorLocation() - Origin).GetSafeNormal2D();
+        const bool bDragon = Form == ELimbLifeForm::WaterDragon;
+        if (APondAttackVisual* Visual = GetWorld()->SpawnActor<APondAttackVisual>(
+            Origin, FRotator::ZeroRotator))
+        {
+            const EPondAttackVisual Mode = bDragon ? EPondAttackVisual::DragonSpray
+                : Form == ELimbLifeForm::TreeFrog ? EPondAttackVisual::ShortSpray
+                : Form == ELimbLifeForm::ShoreCrab ? EPondAttackVisual::Bubble
+                : EPondAttackVisual::Spit;
+            Visual->Start(&Target, Direction, Mode);
+        }
+        if (bDragon)
+        {
+            DragonBreathDirection = Direction;
+            DragonBreathEndAt = Now + 1.2;
+            NextDragonBreathDamageAt = Now;
+            NextPlayerAttackAt = Now + 1.55;
+            break;
+        }
         NextPlayerAttackAt = Now + 1.f / FMath::Max(.25f, 1.4f + Bonus.AttackSpeed);
-#if ENABLE_DRAW_DEBUG
-        DrawDebugLine(GetWorld(), Origin, Enemy->GetActorLocation(), FColor::Cyan, false, .18f, 0, 3.f);
-#endif
-        UGameplayStatics::ApplyDamage(Enemy, FMath::Max(1.f, 30.f + Bonus.Damage), PC, &Target, nullptr);
+        const float Damage = FMath::Max(1.f, 30.f + Bonus.Damage);
+        const float Speed = Form == ELimbLifeForm::ShoreCrab ? 720.f : 1000.f;
+        const float Delay = Form == ELimbLifeForm::TreeFrog ? .17f
+            : FVector::Dist2D(Origin, Enemy->GetActorLocation()) / Speed;
+        TWeakObjectPtr<ACharacter> WeakEnemy(Enemy);
+        TWeakObjectPtr<ACharacter> WeakTarget(&Target);
+        TWeakObjectPtr<AController> WeakController(PC);
+        FTimerHandle ImpactHandle;
+        GetWorldTimerManager().SetTimer(ImpactHandle, [WeakEnemy, WeakTarget, WeakController, Damage]
+        {
+            if (WeakEnemy.IsValid() && WeakTarget.IsValid() && WeakController.IsValid())
+            {
+                UGameplayStatics::ApplyDamage(WeakEnemy.Get(), Damage, WeakController.Get(),
+                    WeakTarget.Get(), nullptr);
+            }
+        }, FMath::Max(.05f, Delay), false);
         if (--TargetsLeft == 0 || !IsValid(PC) || !IsValid(&Target))
         {
             break;
+        }
+    }
+}
+
+void AEnemyEncounter::UpdateDragonBreath(ACharacter& Target, double Now)
+{
+    AController* Controller = Target.GetController();
+    if (!IsValid(Controller) || Now < NextDragonBreathDamageAt)
+    {
+        return;
+    }
+    NextDragonBreathDamageAt = Now + .15;
+    const FVector Origin = Target.GetActorLocation();
+    const float RangeSq = FMath::Square(GetPlayerAttackRange());
+    const float CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(33.f));
+    TArray<TWeakObjectPtr<ACharacter>> HitEnemies;
+    for (const auto& Pair : Enemies)
+    {
+        ACharacter* Enemy = Pair.Value.Character.Get();
+        if (!IsValid(Enemy))
+        {
+            continue;
+        }
+        const FVector Offset = Enemy->GetActorLocation() - Origin;
+        const FVector Horizontal = Offset.GetSafeNormal2D();
+        if (Offset.SizeSquared2D() <= RangeSq
+            && FVector::DotProduct(Horizontal, DragonBreathDirection) >= CosHalfAngle
+            && Controller->LineOfSightTo(Enemy))
+        {
+            HitEnemies.Add(Enemy);
+        }
+    }
+    for (const TWeakObjectPtr<ACharacter>& Enemy : HitEnemies)
+    {
+        if (Enemy.IsValid())
+        {
+            UGameplayStatics::ApplyDamage(Enemy.Get(), 8.f, Controller, &Target, nullptr);
         }
     }
 }

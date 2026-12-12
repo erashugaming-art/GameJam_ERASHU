@@ -6,7 +6,9 @@
 #include "PondSpawnPoint.h"
 #include "PondSpawnWarningWidget.h"
 #include "../Limbs/LimbManagerComponent.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -180,15 +182,21 @@ bool FPondSpawnFlowTest::RunTest(const FString&)
         {
             Enemies.Add(Pair.Value.Character);
             ACharacter* Enemy = Pair.Value.Character.Get();
-            UStaticMeshComponent* Marker = Enemy ? FindObjectFast<UStaticMeshComponent>(Enemy, TEXT("PondEnemyMarker")) : nullptr;
-            if (TestNotNull(TEXT("A living enemy has a shape marker"), Marker))
+            USkeletalMeshComponent* Visual = Enemy ? FindObjectFast<USkeletalMeshComponent>(Enemy, TEXT("PondEnemyVisual")) : nullptr;
+            if (TestNotNull(TEXT("A living enemy has a Caner skeletal mesh"), Visual))
             {
-                TestFalse(TEXT("The marker has no gameplay collision"), Marker->IsCollisionEnabled());
+                TestFalse(TEXT("The visual has no gameplay collision"), Visual->IsCollisionEnabled());
+                UAnimSingleNodeInstance* Anim = Visual->GetSingleNodeInstance();
+                if (TestNotNull(TEXT("The enemy visual has a single-node animation instance"), Anim))
+                {
+                    TestNotNull(TEXT("The enemy starts its movement clip"), Anim->GetCurrentAsset());
+                    TestTrue(TEXT("The movement clip is playing"), Anim->IsPlaying());
+                }
                 const FName Variant = Pair.Value.VariantId;
                 if (Variant == TEXT("Chaser") || Variant == TEXT("ShoreGuard"))
                 {
-                    TestEqual(TEXT("Opening variants use distinct markers"), GetNameSafe(Marker->GetStaticMesh()),
-                        FString(Variant == TEXT("Chaser") ? TEXT("Sphere") : TEXT("Cube")));
+                    TestEqual(TEXT("Opening variants use their own meshes"), GetNameSafe(Visual->GetSkeletalMeshAsset()),
+                        FString(Variant == TEXT("Chaser") ? TEXT("1-SuBoceği-animated") : TEXT("1__Kızıl_Kerevit-animated")));
                 }
             }
         }

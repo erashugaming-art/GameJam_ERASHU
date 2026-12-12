@@ -14,6 +14,8 @@ class UEnemyHealthLink;
 class ULimbManagerComponent;
 class UUserWidget;
 class UNiagaraSystem;
+class UAnimationAsset;
+class USkeletalMeshComponent;
 class UPondSpawnDirector;
 class UPondCombatFeedbackWidget;
 
@@ -137,6 +139,9 @@ private:
     struct FEnemyState
     {
         TWeakObjectPtr<ACharacter> Character;
+        TWeakObjectPtr<USkeletalMeshComponent> Visual;
+        TSoftObjectPtr<UAnimationAsset> MoveAnimation;
+        TSoftObjectPtr<UAnimationAsset> AttackAnimation;
         FVector ArrivalLocation = FVector::ZeroVector;
         EPondSpawnSurface Surface = EPondSpawnSurface::Navigation;
         double HoldRouteUntil = 0;
@@ -146,6 +151,7 @@ private:
         double NextMoveAt = 0;
         double NextAttackAt = 0;
         double StrikeAt = 0;
+        double ResumeMoveAnimationAt = 0;
         float DamageScale = 1.f;
     };
 
@@ -160,6 +166,9 @@ private:
     TWeakObjectPtr<ULimbManagerComponent> PlayerLimbs;
     FTimerHandle PulseHandle;
     double NextPlayerAttackAt = 0;
+    double DragonBreathEndAt = 0;
+    double NextDragonBreathDamageAt = 0;
+    FVector DragonBreathDirection = FVector::ForwardVector;
     int32 Experience = 0;
     int32 Level = 1;
     int32 PendingUpgrades = 0;
@@ -172,6 +181,7 @@ private:
     UEnemyHealthLink* ConnectHealth(AActor* Actor, float MissingHealthOverride = 0.f);
     void UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharacter& Target, double Now);
     void AutoAttack(ACharacter& Target, double Now);
+    void UpdateDragonBreath(ACharacter& Target, double Now);
     void HandleDamageApplied(AActor* Target, AController* DamageInstigator, float Damage);
     void HandleEnemyDeath(AActor* Actor, AController* DamageInstigator, ACharacter* Enemy);
     bool RemoveEnemy(const AActor* Enemy);

@@ -7,6 +7,8 @@
 class ACharacter;
 class UNiagaraSystem;
 class UStaticMesh;
+class USkeletalMesh;
+class UAnimationAsset;
 
 UENUM(BlueprintType)
 enum class EPondEnemyFamily : uint8 { Fish, Crayfish, WaterInsect, Heron };
@@ -40,6 +42,10 @@ struct FEncounterEnemyVariant
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TObjectPtr<UStaticMesh> MarkerMesh;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") FRotator MarkerRotation = FRotator::ZeroRotator;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") FVector MarkerScale = FVector(.4f);
+    // When set, this replaces the character's prototype mesh and shape marker.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TSoftObjectPtr<USkeletalMesh> VisualMesh;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TSoftObjectPtr<UAnimationAsset> LoopAnimation;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TSoftObjectPtr<UAnimationAsset> AttackAnimation;
 };
 
 USTRUCT(BlueprintType)
