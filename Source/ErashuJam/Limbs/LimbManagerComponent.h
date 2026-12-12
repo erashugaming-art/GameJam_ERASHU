@@ -132,6 +132,13 @@ public:
     UPROPERTY(BlueprintAssignable, Category="Limb") FLimbUpgradeFinished OnUpgradeFinished;
     UPROPERTY(BlueprintAssignable, Category="Limb") FLimbUpgradeChanged OnUpgradeChanged;
     UPROPERTY(BlueprintAssignable, Category="Limb|Evolution") FLimbFormEvolved OnFormEvolved;
+
+    // 0 means no limit. Once reached, a full body no longer evolves and On Evolution Limit Reached fires once.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb|Evolution", meta=(ClampMin="0"))
+    int32 MaxEvolutions = 0;
+
+    UPROPERTY(BlueprintAssignable, Category="Limb|Evolution") FLimbUpgradeChanged OnEvolutionLimitReached;
+    UFUNCTION(BlueprintPure, Category="Limb|Evolution") int32 GetEvolutionCount() const { return EvolutionCount; }
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Campaign") bool bUseManualLimbCampaign = false;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Campaign") TArray<TObjectPtr<ULimbFormData>> CampaignForms;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Limb|Campaign", meta=(ClampMin="1")) float CampaignGrowthMultiplier = 1.05f;
@@ -257,6 +264,8 @@ private:
     TMap<ELimbType, int32> CollectedLimbs;
     TMap<ELimbType, int32> StoredLimbs;
     int32 FormLevel = 1;
+    int32 EvolutionCount = 0;
+    bool bEvolutionLimitReported = false;
     double WingAbilityReadyAt = 0.0;
     bool bOwnsPause = false;
     bool bUpgradeOpen = false;

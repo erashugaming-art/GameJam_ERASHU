@@ -14,6 +14,25 @@
 
 Yerleştirilmiş noktası bulunmayan otomatik prototip haritaları oyuncu çevresinde sekiz yön grubu kullanır. NavMesh bulunamadığında zemin, kapsül boşluğu ve yürünebilir bir çıkış aranır. Kayıtlı noktaların olduğu haritalar bu düzeni devreye sokmaz.
 
+## Boss
+
+`BP_EnemyCharacter` sınıfından bir alt Blueprint (ör. `BP_Boss`) oluşturun ve ona **Pond Boss** bileşenini ekleyin. Boss'u haritaya yerleştirin veya oyun sırasında spawn edin; bileşen kendini aktif karşılaşmaya kaydeder ve diğer düşmanlarla aynı hareket, yakın saldırı, sağlık ve XP akışını kullanır.
+
+- **Body Scale** aktörü büyütür. Yakın saldırı menzili büyüyen kapsülün kenarından ölçülür.
+- **Health Scale**, **Damage Scale** ve **Speed Scale** varyant ölçekleriyle aynı şekilde uygulanır.
+- Boss kayıt olunca ekranın altında **Boss Name** ile birlikte kendi can barı açılır; ölünce kapanır.
+- **Attack Speed Scale** yakın saldırının hazırlık ve bekleme süresini böler (varsayılan 2, iki kat hızlı vurur).
+- Alan saldırısı: **Area Attack Interval** aralıklarla oyuncunun bulunduğu yere **Area Radius** yarıçaplı kırmızı bir çember koyar. Çember **Area Warning Seconds** boyunca dolar, sonra içindeki oyuncuya **Area Damage** hasar verir. Her saldırıda **Area Strikes Per Attack** çember art arda düşer ve **Area Lead Seconds** kadar hareket yönüne önden nişan alınır. **Area Cast Distance** dışındaki oyuncuya saldırmaz. Renkler **Area Outer/Fill Color**, malzeme **Area Material** ile değiştirilebilir.
+- **On Area Attack Warning**, **On Area Attack Impact** ve **On Boss Defeated** olayları ses ve VFX bağlamak içindir. **Trigger Area Attack** saldırıyı hemen başlatır.
+
+### Boss aşaması ve kazanma
+
+Karşılaşmanın **Encounter → Boss** ayarları boss'u otomatik getirir:
+
+- Beş uzuv takılınca gövde evrim geçirir. Oyuncu **Evolutions Before Boss** (varsayılan 2) kez evrim geçirdikten sonra üçüncü evrim gerçekleşmez, onun yerine boss aşaması başlar. Sunulacak gelişim kalmadığında da boss gelir. Bundan sonra yeni gelişim açılmaz. Sınır, LimbManager'daki **Max Evolutions** ve **On Evolution Limit Reached** üzerinden uygulanır. **Stop Spawns During Boss** açıksa yeni dalga gelmez, sahadaki düşmanlar kalır.
+- **Boss Spawn Delay** saniye sonra boss oyuncudan **Boss Spawn Distance** uzaklıkta, duvar arkasında olmayan bir noktada doğar. **Boss Class** boşsa **Enemy Class** kullanılır ve üzerine Pond Boss bileşeni eklenir.
+- Boss ölünce oyun kazanılır: oyuncu hasar almaz, kısa bir beklemeden sonra **Kazandın!** ekranı açılır (R ile tekrar oyna). **On Boss Spawned** ve **On Encounter Won** olayları ek UI ve sesler içindir. **Start Boss Phase** boss aşamasını elle başlatır.
+
 ## Varsayılan dalga
 
 | Süre | Grup |

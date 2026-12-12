@@ -8,6 +8,7 @@
 #include "PondSpawnDirector.h"
 #include "PondCombatFeedbackWidget.h"
 #include "PondEnemy.h"
+#include "PondBossComponent.h"
 #include "GameFramework/Controller.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -125,6 +126,8 @@ void AEnemyEncounter::BeginPlay()
 void AEnemyEncounter::EndPlay(const EEndPlayReason::Type Reason)
 {
     GetWorldTimerManager().ClearTimer(PulseHandle);
+    GetWorldTimerManager().ClearTimer(BossTimer);
+    GetWorldTimerManager().ClearTimer(VictoryTimer);
     if (bOwnsEncounter)
     {
         SpawnDirector->Stop();
@@ -185,6 +188,7 @@ bool AEnemyEncounter::ConnectPlayer()
     {
         Previous->OnUpgradeChanged.RemoveDynamic(this, &ThisClass::HandleUpgradeChanged);
         Previous->OnUpgradeFinished.RemoveDynamic(this, &ThisClass::HandleUpgradeFinished);
+        Previous->OnEvolutionLimitReached.RemoveDynamic(this, &ThisClass::HandleEvolutionLimitReached);
     }
     PlayerLimbs = Target->FindComponentByClass<ULimbManagerComponent>();
     if (!PlayerLimbs.IsValid() && bProvidePrototypeLimbManager)
@@ -203,6 +207,11 @@ bool AEnemyEncounter::ConnectPlayer()
         }
         Limbs->OnUpgradeChanged.AddUniqueDynamic(this, &ThisClass::HandleUpgradeChanged);
         Limbs->OnUpgradeFinished.AddUniqueDynamic(this, &ThisClass::HandleUpgradeFinished);
+        if (bSpawnBossOnFinalEvolution)
+        {
+            Limbs->MaxEvolutions = FMath::Max(1, EvolutionsBeforeBoss);
+            Limbs->OnEvolutionLimitReached.AddUniqueDynamic(this, &ThisClass::HandleEvolutionLimitReached);
+        }
     }
     if (LoadedEnemyClass)
     {
@@ -231,6 +240,13 @@ bool AEnemyEncounter::RegisterEnemy(ACharacter* Enemy, const FEncounterEnemyVari
     if (Enemies.Contains(Key))
     {
         return true;
+    }
+    if (!Variant)
+    {
+        if (const UPondBossComponent* Boss = Enemy->FindComponentByClass<UPondBossComponent>())
+        {
+            Variant = &Boss->GetBossVariant();
+        }
     }
     UEnemyHealthLink* Link = ConnectHealth(Enemy);
     if (!Link)
@@ -281,6 +297,7 @@ bool AEnemyEncounter::RegisterEnemy(ACharacter* Enemy, const FEncounterEnemyVari
         Link->ScaleStartingHealth(FMath::Max(.1f, Variant->HealthScale));
         Enemy->GetCharacterMovement()->MaxWalkSpeed *= FMath::Max(.1f, Variant->SpeedScale);
         State.DamageScale = FMath::Max(0.f, Variant->DamageScale);
+        State.AttackSpeedScale = FMath::Max(.1f, Variant->AttackSpeedScale);
         State.Surface = Variant->Surface;
     }
     const TArray<FEncounterEnemyVariant>& AppearanceVariants = SpawnData ? SpawnData->Variants : Variants;
@@ -314,10 +331,22 @@ void AEnemyEncounter::Pulse()
     }
 
     ACharacter& Target = *Player.Get();
-    if (PendingUpgrades > 0 && PlayerLimbs.IsValid() && PlayerLimbs->BeginLimbUpgrade())
+    if (PendingUpgrades > 0 && PlayerLimbs.IsValid())
     {
-        --PendingUpgrades;
-        return;
+        if (bBossPhase)
+        {
+            // No more upgrades once the boss phase has begun.
+            PendingUpgrades = 0;
+        }
+        else if (PlayerLimbs->BeginLimbUpgrade())
+        {
+            --PendingUpgrades;
+            return;
+        }
+        else if (bSpawnBossOnFinalEvolution && HasNoUpgradeLeft())
+        {
+            StartBossPhase();
+        }
     }
 
     const double Now = GetWorld()->GetTimeSeconds();
@@ -343,6 +372,15 @@ void AEnemyEncounter::Pulse()
     }
 }
 
+bool AEnemyEncounter::RegisterExistingEnemy(ACharacter* Enemy)
+{
+    if (!bOwnsEncounter || !LoadedHealthClass || bPlayerDefeated || !IsValid(Enemy) || Enemy == Player.Get())
+    {
+        return false;
+    }
+    return RegisterEnemy(Enemy);
+}
+
 int32 AEnemyEncounter::GetActiveThreat() const
 {
     return SpawnDirector->GetActiveThreat();
@@ -366,6 +404,149 @@ void AEnemyEncounter::HandleUpgradeFinished(bool, FName)
     SpawnDirector->ResumeAfterUpgrade();
 }
 
+void AEnemyEncounter::HandleEvolutionLimitReached()
+{
+    if (bSpawnBossOnFinalEvolution)
+    {
+        StartBossPhase();
+    }
+}
+
+bool AEnemyEncounter::HasNoUpgradeLeft() const
+{
+    const ULimbManagerComponent* Limbs = PlayerLimbs.Get();
+    return Limbs && !Limbs->IsUpgradeOpen()
+        && (Limbs->bUseManualLimbCampaign ? Limbs->GetLimbInventory() : Limbs->GenerateLimbOptions()).IsEmpty()
+        && Limbs->GetAvailableFusion() == ELimbFusion::None;
+}
+
+void AEnemyEncounter::StartBossPhase()
+{
+    if (bBossPhase || bPlayerDefeated || bEncounterWon || !bOwnsEncounter)
+    {
+        return;
+    }
+    bBossPhase = true;
+    PendingUpgrades = 0;
+    if (bStopSpawnsDuringBoss)
+    {
+        SpawnDirector->Stop();
+    }
+    GetWorldTimerManager().SetTimer(BossTimer, this, &ThisClass::SpawnBoss, FMath::Max(.01f, BossSpawnDelay));
+}
+
+FVector AEnemyEncounter::FindBossSpawnLocation(const ACharacter& Target, float HalfHeight) const
+{
+    UWorld* World = GetWorld();
+    const FVector Origin = Target.GetActorLocation();
+    const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(World);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(PondBossSpawn), false, &Target);
+    const float StartAngle = FMath::FRandRange(0.f, 360.f);
+    for (int32 Attempt = 0; Attempt < 12; ++Attempt)
+    {
+        const FVector Direction = FRotator(0.f, StartAngle + Attempt * 30.f, 0.f).Vector();
+        const FVector Candidate = Origin + Direction * BossSpawnDistance;
+        // Skip spots behind walls so the boss appears where the player can see it.
+        if (World->LineTraceTestByChannel(Origin, Candidate, ECC_Visibility, Params))
+        {
+            continue;
+        }
+        FNavLocation OnNav;
+        if (Navigation && Navigation->ProjectPointToNavigation(Candidate, OnNav, FVector(150.f, 150.f, 500.f)))
+        {
+            return OnNav.Location + FVector(0, 0, HalfHeight + 5.f);
+        }
+        FHitResult Ground;
+        if (World->LineTraceSingleByChannel(Ground, Candidate + FVector(0, 0, 500.f), Candidate - FVector(0, 0, 1500.f),
+            ECC_Visibility, Params))
+        {
+            return Ground.ImpactPoint + FVector(0, 0, HalfHeight + 5.f);
+        }
+    }
+    return Origin + Target.GetActorForwardVector() * BossSpawnDistance;
+}
+
+void AEnemyEncounter::SpawnBoss()
+{
+    ACharacter* Target = Player.Get();
+    if (!Target || bPlayerDefeated || bEncounterWon)
+    {
+        return;
+    }
+    TSubclassOf<ACharacter> Class = LoadedEnemyClass;
+    if (!BossClass.IsNull())
+    {
+        Class = BossClass.LoadSynchronous();
+    }
+    if (!Class)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("%s has no boss or enemy class to spawn"), *GetName());
+        return;
+    }
+    const ACharacter* Defaults = Class->GetDefaultObject<ACharacter>();
+    const float HalfHeight = Defaults->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    const FVector Location = FindBossSpawnLocation(*Target, HalfHeight);
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+    ACharacter* Spawned = GetWorld()->SpawnActor<ACharacter>(Class, Location,
+        (Target->GetActorLocation() - Location).GetSafeNormal2D().Rotation(), Params);
+    if (!Spawned)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("%s could not spawn the boss"), *GetName());
+        return;
+    }
+    UPondBossComponent* BossComponent = Spawned->FindComponentByClass<UPondBossComponent>();
+    if (!BossComponent)
+    {
+        BossComponent = NewObject<UPondBossComponent>(Spawned, TEXT("PondBoss"));
+        Spawned->AddInstanceComponent(BossComponent);
+        BossComponent->RegisterComponent();
+    }
+    BossComponent->OnBossDefeated.AddUniqueDynamic(this, &ThisClass::HandleBossDefeated);
+    RegisterEnemy(Spawned);
+    OnBossSpawned.Broadcast(Spawned);
+}
+
+void AEnemyEncounter::HandleBossDefeated()
+{
+    if (bEncounterWon || bPlayerDefeated)
+    {
+        return;
+    }
+    bEncounterWon = true;
+    SpawnDirector->Stop();
+    GetWorldTimerManager().ClearTimer(PulseHandle);
+    if (ULimbManagerComponent* Limbs = PlayerLimbs.Get())
+    {
+        Limbs->CancelPlacement();
+    }
+    if (ACharacter* Winner = Player.Get())
+    {
+        Winner->SetCanBeDamaged(false);
+    }
+    for (const auto& Pair : Enemies)
+    {
+        const ACharacter* Enemy = Pair.Value.Character.Get();
+        if (AController* Controller = Enemy ? Enemy->GetController() : nullptr)
+        {
+            Controller->StopMovement();
+        }
+    }
+    // Lets the boss death effect play before the screen covers the arena.
+    GetWorldTimerManager().SetTimer(VictoryTimer, this, &ThisClass::ShowVictoryScreen, 1.2f);
+    OnEncounterWon.Broadcast();
+}
+
+void AEnemyEncounter::ShowVictoryScreen()
+{
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (bShowVictoryScreen && PC && PC->IsLocalController() && !IsValid(DefeatWidget))
+    {
+        ArenaVision->Stop();
+        ShowDefeatScreen(PC, true);
+    }
+}
+
 void AEnemyEncounter::UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharacter& Target, double Now)
 {
     AController* Controller = Enemy.GetController();
@@ -379,11 +560,16 @@ void AEnemyEncounter::UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharac
         IPondEnemy::Execute_OnPondCombatReady(&Enemy, State.VariantId);
         return;
     }
-    const bool bInRange = IsInMelee(Enemy, Target, MeleeRange);
+    // Larger bodies (bosses) keep the same reach, measured from their capsule edge.
+    const UCapsuleComponent* Capsule = Enemy.GetCapsuleComponent();
+    const float Reach = MeleeRange
+        + FMath::Max(0.f, Capsule->GetScaledCapsuleRadius() - Capsule->GetUnscaledCapsuleRadius());
+    const bool bInRange = IsInMelee(Enemy, Target, Reach);
+    const float Windup = FMath::Max(.1f, WindupSeconds / State.AttackSpeedScale);
     if (State.StrikeAt > 0 && Now >= State.StrikeAt)
     {
         State.StrikeAt = 0;
-        State.NextAttackAt = Now + FMath::Max(.1f, AttackCooldown);
+        State.NextAttackAt = Now + FMath::Max(.1f, AttackCooldown / State.AttackSpeedScale);
         if (bInRange && Controller->LineOfSightTo(&Target))
         {
             UGameplayStatics::ApplyDamage(&Target, EnemyDamage * State.DamageScale, Controller, &Enemy, nullptr);
@@ -399,17 +585,17 @@ void AEnemyEncounter::UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharac
         Controller->StopMovement();
         if (Now >= State.NextAttackAt)
         {
-            State.StrikeAt = Now + FMath::Max(.1f, WindupSeconds);
+            State.StrikeAt = Now + Windup;
 #if ENABLE_DRAW_DEBUG
             if (bPrototypeAutoAttack && !ArenaVision->CanDrawWarnings())
             {
                 const FVector Foot = Enemy.GetActorLocation() - FVector::UpVector *
                     (Enemy.GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 5.f);
-                DrawDebugCircle(GetWorld(), Foot, MeleeRange, 28, FColor::Red, false, WindupSeconds,
+                DrawDebugCircle(GetWorld(), Foot, MeleeRange, 28, FColor::Red, false, Windup,
                     0, 2.f, FVector::ForwardVector, FVector::RightVector, false);
             }
 #endif
-            OnEnemyWindup.Broadcast(&Enemy, WindupSeconds);
+            OnEnemyWindup.Broadcast(&Enemy, Windup);
         }
     }
     else if (Now >= State.NextMoveAt)
@@ -426,7 +612,7 @@ void AEnemyEncounter::UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharac
         }
         if (!bGuarding || FVector::DistSquared2D(Enemy.GetActorLocation(), Destination) > FMath::Square(40.f))
         {
-            MoveEnemy(Enemy, *Controller, Destination, bGuarding ? 30.f : MeleeRange * .7f,
+            MoveEnemy(Enemy, *Controller, Destination, bGuarding ? 30.f : Reach * .7f,
                 State.Surface, bAllowDirectArenaMovement);
         }
         else
@@ -609,7 +795,7 @@ void AEnemyEncounter::HandleEnemyDeath(AActor* Enemy, AController* DamageInstiga
 void AEnemyEncounter::HandlePlayerDeath(AActor* Actor, AController*)
 {
     ACharacter* Defeated = Player.Get();
-    if (Actor != Defeated || !IsValid(Defeated) || bPlayerDefeated)
+    if (Actor != Defeated || !IsValid(Defeated) || bPlayerDefeated || bEncounterWon)
     {
         return;
     }
@@ -651,9 +837,13 @@ void AEnemyEncounter::HandlePlayerDeath(AActor* Actor, AController*)
     OnPlayerDefeated.Broadcast();
 }
 
-void AEnemyEncounter::ShowDefeatScreen(APlayerController* Controller)
+void AEnemyEncounter::ShowDefeatScreen(APlayerController* Controller, bool bVictory)
 {
     UEnemyDefeatWidget* Screen = CreateWidget<UEnemyDefeatWidget>(Controller);
+    if (Screen && bVictory)
+    {
+        Screen->SetVictory();
+    }
     if (Screen && Screen->AddToPlayerScreen(100))
     {
         DefeatWidget = Screen;

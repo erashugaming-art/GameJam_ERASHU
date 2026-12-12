@@ -106,6 +106,24 @@ void UEnemyHealthLink::ScaleStartingHealth(float Scale)
     }
 }
 
+bool UEnemyHealthLink::GetHealth(float& OutCurrent, float& OutMax) const
+{
+    if (!IsValid(Health))
+    {
+        return false;
+    }
+    const FNumericProperty* Max = FindFProperty<FNumericProperty>(Health->GetClass(), TEXT("MaxHealth"));
+    const FNumericProperty* Current = FindFProperty<FNumericProperty>(Health->GetClass(), TEXT("CurrentHealth"));
+    if (!Max || !Current || !Max->IsFloatingPoint() || !Current->IsFloatingPoint())
+    {
+        return false;
+    }
+    OutMax = static_cast<float>(Max->GetFloatingPointPropertyValue(Max->ContainerPtrToValuePtr<void>(Health)));
+    OutCurrent = static_cast<float>(FMath::Max(0.,
+        Current->GetFloatingPointPropertyValue(Current->ContainerPtrToValuePtr<void>(Health))));
+    return true;
+}
+
 void UEnemyHealthLink::HandleDamage(AActor*, float Damage, const UDamageType*, AController* Instigator, AActor*)
 {
     if (bDead || !IsValid(Health) || !FMath::IsFinite(Damage) || Damage <= 0.f)

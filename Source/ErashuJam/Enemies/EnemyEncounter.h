@@ -21,6 +21,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEncounterWindup, ACharacter*, Enem
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FEncounterEnemyDefeated, AActor*, Enemy, int32, ExperienceAward);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FEncounterProgressChanged, int32, Level, int32, Experience, int32, Required);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FEncounterPlayerDefeated);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FEncounterBossSpawned, ACharacter*, Boss);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FEncounterWon);
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPondSpawnWarningStarted, const FPondSpawnWarning&, Warning);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FPondSpawnWarningResolved, int32, Id, bool, bSpawned);
@@ -105,6 +107,38 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Prototype")
     bool bAllowDirectArenaMovement = false;
 
+    // The evolution after this many evolutions is replaced by the boss fight. The boss also comes when no
+    // upgrade is left to offer.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
+    bool bSpawnBossOnFinalEvolution = true;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss", meta=(ClampMin="1", EditCondition="bSpawnBossOnFinalEvolution"))
+    int32 EvolutionsBeforeBoss = 2;
+
+    // Empty uses Enemy Class. A Pond Boss component is added when the class has none.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
+    TSoftClassPtr<ACharacter> BossClass;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss", meta=(ClampMin="0"))
+    float BossSpawnDelay = 1.5f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss", meta=(ClampMin="100"))
+    float BossSpawnDistance = 700.f;
+
+    // Stops new waves once the boss phase begins. Enemies already in the arena stay.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
+    bool bStopSpawnsDuringBoss = true;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Encounter|Boss")
+    bool bShowVictoryScreen = true;
+
+    UPROPERTY(BlueprintAssignable, Category="Encounter|Boss") FEncounterBossSpawned OnBossSpawned;
+    UPROPERTY(BlueprintAssignable, Category="Encounter|Boss") FEncounterWon OnEncounterWon;
+
+    UFUNCTION(BlueprintCallable, Category="Encounter|Boss") void StartBossPhase();
+    UFUNCTION(BlueprintPure, Category="Encounter|Boss") bool IsBossPhase() const { return bBossPhase; }
+    UFUNCTION(BlueprintPure, Category="Encounter|Boss") bool IsEncounterWon() const { return bEncounterWon; }
+
     UPROPERTY(BlueprintAssignable, Category="Encounter") FEncounterWindup OnEnemyWindup;
     UPROPERTY(BlueprintAssignable, Category="Encounter") FEncounterEnemyDefeated OnEnemyDefeated;
     UPROPERTY(BlueprintAssignable, Category="Encounter") FEncounterProgressChanged OnProgressChanged;
@@ -115,6 +149,9 @@ public:
 
     UFUNCTION(BlueprintPure, Category="Encounter|Spawn") int32 GetActiveThreat() const;
     UFUNCTION(BlueprintPure, Category="Encounter|Spawn") int32 GetReservedThreat() const;
+    // Adds an enemy placed or spawned outside the spawn director. A Pond Boss component supplies its own scales.
+    UFUNCTION(BlueprintCallable, Category="Encounter") bool RegisterExistingEnemy(ACharacter* Enemy);
+    UFUNCTION(BlueprintPure, Category="Encounter") ACharacter* GetPlayerCharacter() const { return Player.Get(); }
     UFUNCTION(BlueprintPure, Category="Encounter") int32 GetAliveEnemyCount() const { return Enemies.Num(); }
     UFUNCTION(BlueprintPure, Category="Encounter") int32 GetEncounterLevel() const { return Level; }
     UFUNCTION(BlueprintPure, Category="Encounter") int32 GetExperience() const { return Experience; }
@@ -147,6 +184,7 @@ private:
         double NextAttackAt = 0;
         double StrikeAt = 0;
         float DamageScale = 1.f;
+        float AttackSpeedScale = 1.f;
     };
 
     TMap<FObjectKey, FEnemyState> Enemies;
@@ -165,6 +203,17 @@ private:
     int32 PendingUpgrades = 0;
     bool bPlayerDefeated = false;
     bool bOwnsEncounter = false;
+    bool bBossPhase = false;
+    bool bEncounterWon = false;
+    FTimerHandle BossTimer;
+    FTimerHandle VictoryTimer;
+
+    void SpawnBoss();
+    FVector FindBossSpawnLocation(const ACharacter& Target, float HalfHeight) const;
+    bool HasNoUpgradeLeft() const;
+    UFUNCTION() void HandleBossDefeated();
+    UFUNCTION() void HandleEvolutionLimitReached();
+    void ShowVictoryScreen();
 
     void Pulse();
     bool ConnectPlayer();
@@ -179,6 +228,6 @@ private:
     UFUNCTION() void HandleUpgradeChanged();
     UFUNCTION() void HandleUpgradeFinished(bool bPlaced, FName LimbId);
     void HandlePlayerDeath(AActor* Actor, AController* DamageInstigator);
-    void ShowDefeatScreen(APlayerController* Controller);
+    void ShowDefeatScreen(APlayerController* Controller, bool bVictory = false);
     int32 RequiredExperience() const;
 };

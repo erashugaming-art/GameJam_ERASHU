@@ -40,6 +40,8 @@ struct FEncounterEnemyVariant
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") TObjectPtr<UStaticMesh> MarkerMesh;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") FRotator MarkerRotation = FRotator::ZeroRotator;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy|Appearance") FVector MarkerScale = FVector(.4f);
+    // Higher values shorten the melee windup and cooldown. Kept last so positional initializers stay valid.
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Enemy", meta=(ClampMin="0.1")) float AttackSpeedScale = 1.f;
 };
 
 USTRUCT(BlueprintType)
