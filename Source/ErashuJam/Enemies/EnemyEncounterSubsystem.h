@@ -17,6 +17,7 @@ public:
     virtual void OnWorldBeginPlay(UWorld& World) override;
 
     bool ClaimEncounter(AEnemyEncounter* Encounter);
+    AEnemyEncounter* GetActiveEncounter() const { return ActiveEncounter.Get(); }
     void ReleaseEncounter(AEnemyEncounter* Encounter);
     void RegisterPoint(APondSpawnPoint* Point);
     void UnregisterPoint(APondSpawnPoint* Point);

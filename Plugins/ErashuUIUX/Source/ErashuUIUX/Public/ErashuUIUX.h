@@ -19,6 +19,7 @@ class USkeletalMeshComponent;
 class USceneComponent;
 class USoundClass;
 class USoundMix;
+class UAudioComponent;
 class UMaterialInterface;
 
 USTRUCT(BlueprintType)
@@ -262,8 +263,10 @@ class ERASHUUIUX_API UErashuWorkbenchOverlay : public UUserWidget
   private:
     UPROPERTY(Transient) TObjectPtr<UNativeWidgetHost> PondMenuHost;
     TSharedPtr<SErashuPondMenu> PondMenu;
+    UPROPERTY(Transient) TObjectPtr<UAudioComponent> MenuMusic;
     int32 LastScreen = -1;
     float FocusDelay = 0;
+    void UpdateMenuMusic(int32 Screen);
     void Back();
     void Navigate(int32 Screen);
     void ApplyVisualPreferences();

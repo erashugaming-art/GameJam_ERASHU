@@ -44,11 +44,31 @@ void UEnemyDefeatWidget::NativeOnInitialized()
     Restart->AddChild(RestartLabel);
     Restart->OnClicked.AddDynamic(this, &ThisClass::RestartLevel);
     Content->AddChildToVerticalBox(Restart)->SetPadding(FMargin(0, 16, 0, 0));
+    TitleText = Title;
+    RestartText = RestartLabel;
+    ShadeBorder = Shade;
 
     UCanvasPanelSlot* Center = Canvas->AddChildToCanvas(Content);
     Center->SetAnchors(FAnchors(.5f));
     Center->SetAlignment(FVector2D(.5f));
     Center->SetAutoSize(true);
+}
+
+void UEnemyDefeatWidget::SetVictory()
+{
+    if (TitleText)
+    {
+        TitleText->SetText(LOCTEXT("Victory", "Kazandın!"));
+        TitleText->SetColorAndOpacity(FSlateColor(FLinearColor(1.f, .86f, .42f)));
+    }
+    if (RestartText)
+    {
+        RestartText->SetText(LOCTEXT("PlayAgain", "Tekrar Oyna (R)"));
+    }
+    if (ShadeBorder)
+    {
+        ShadeBorder->SetBrushColor(FLinearColor(.02f, .06f, .045f, .82f));
+    }
 }
 
 FReply UEnemyDefeatWidget::NativeOnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)

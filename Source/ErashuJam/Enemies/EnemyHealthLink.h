@@ -21,6 +21,7 @@ public:
     bool Connect(TSubclassOf<UActorComponent> HealthClass, float MissingHealthOverride);
     void ScaleStartingHealth(float Scale);
     bool IsDead() const { return bDead; }
+    bool GetHealth(float& OutCurrent, float& OutMax) const;
 
 protected:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
