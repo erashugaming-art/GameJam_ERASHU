@@ -255,3 +255,8 @@
 - Main cb1b03f derlemesi, PondSpawnData.cpp içindeki VisualMesh/LoopAnimation/AttackAnimation alanlarının FEncounterEnemyVariant yapısında bulunmaması ve LimbManagerComponent.cpp içindeki FKey döngü kopyasının -Werror sayılması nedeniyle duruyordu.
 - Eksik üç soft referans FEncounterEnemyVariant sonuna eklendi; mevcut konumsal başlatıcılar ve ekip verileri korundu. FKey döngüsü const referansla değiştirildi; çalışma davranışı değiştirilmedi.
 - UE 5.8.4 Linux Development Editor tam derlemesi başarılı. Değişiklikler yalnızca bu iki kaynak dosyası ve bu kayıttadır; geri alma için onarım commit'i revert edilebilir.
+
+## Ekip main UI çalışma doğrulaması — 2026-12-13
+
+- Güncel ekip main `e7643bf` üzerinde tam Editor derlemesi, LFS bütünlük kontrolü ve gerçek L_NPC oyun akışları geçti. Menü/HUD/duraklatma/ayarlar, karttan sokete gerçek takma ve beş uzuv sonrası evrim ayrı ayrı kontrol edildi.
+- Sonuçlar ve diğer çalışanlar için tekrar adımları `Content/UIUX/Integration/VALIDATION_2026-12-13_TR.md` dosyasındadır. Bu işlemde oyun kodu, level veya varlık değiştirilmedi; yalnızca doğrulama kaydı eklendi.
