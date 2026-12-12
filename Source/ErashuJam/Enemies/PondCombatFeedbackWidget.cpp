@@ -8,6 +8,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Rendering/DrawElements.h"
 #include "Rendering/SlateRenderer.h"
+#include "Sound/SoundBase.h"
 #include "Sound/SoundClass.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Styling/CoreStyle.h"
@@ -44,6 +45,9 @@ UPondCombatFeedbackWidget::UPondCombatFeedbackWidget(const FObjectInitializer& I
     static ConstructorHelpers::FObjectFinder<USoundClass> Effects(
         TEXT("/Game/UIUX/Revision3/Audio/SC_Effects.SC_Effects"));
     EffectsClass = Effects.Object;
+    static ConstructorHelpers::FObjectFinderOptional<USoundBase> WaterDrop(
+        TEXT("/Game/MainJam/Audio/SFX_WaterDropHit.SFX_WaterDropHit"));
+    EnemyHitSound = WaterDrop.Get();
     SetVisibility(ESlateVisibility::HitTestInvisible);
 }
 
@@ -85,6 +89,13 @@ void UPondCombatFeedbackWidget::PlayHitSound(bool bPlayerHit, double Now)
         return;
     }
     NextSoundAt = Now + .11;
+
+    if (!bPlayerHit && EnemyHitSound)
+    {
+        // Small pitch changes keep repeated hits from sounding identical.
+        UGameplayStatics::PlaySound2D(this, EnemyHitSound, 1.f, FMath::FRandRange(.93f, 1.08f));
+        return;
+    }
 
     static const TArray<int16> PlayerSamples = MakeHitSamples(.17f, 156.f, 245.f, 4900.f);
     static const TArray<int16> EnemySamples = MakeHitSamples(.105f, 345.f, 620.f, 3700.f);

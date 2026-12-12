@@ -6,6 +6,7 @@
 #include "UObject/ObjectKey.h"
 #include "PondCombatFeedbackWidget.generated.h"
 
+class USoundBase;
 class USoundClass;
 
 UCLASS()
@@ -35,6 +36,8 @@ private:
     TArray<FDamageNumber> Numbers;
     FTimerHandle ClearTimer;
     UPROPERTY() TObjectPtr<USoundClass> EffectsClass;
+    // Plays when the player's attack lands on an enemy. Falls back to the generated hit sound when missing.
+    UPROPERTY() TObjectPtr<USoundBase> EnemyHitSound;
     double RecentPlayerHit = -1.;
     double NextPlayerSoundAt = 0.;
     double NextEnemySoundAt = 0.;
