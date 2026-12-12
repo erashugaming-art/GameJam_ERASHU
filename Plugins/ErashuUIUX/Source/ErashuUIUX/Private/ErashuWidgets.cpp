@@ -19,6 +19,8 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Kismet/GameplayStatics.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundBase.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SNullWidget.h"
 #include "Widgets/SOverlay.h"
@@ -1650,6 +1652,29 @@ void UErashuWorkbenchOverlay::Navigate(int32 Screen)
 {
     EUI::Run(Legacy, "Navigate", &Screen);
 }
+// Ana menü (0) açılınca müzik başlar; ayarlar vb. menü ekranlarında sürer, oyuna (1) geçince kısılarak durur.
+static const TCHAR *MenuMusicPath = TEXT("/Game/MainJam/Audio/MUS_MainMenu_Life.MUS_MainMenu_Life");
+void UErashuWorkbenchOverlay::UpdateMenuMusic(int32 Screen)
+{
+    const bool bPlaying = MenuMusic && MenuMusic->IsPlaying();
+    if (Screen == 0 && !bPlaying)
+    {
+        auto *Sound = LoadObject<USoundBase>(nullptr, MenuMusicPath);
+        if (!Sound)
+            return;
+        if (!MenuMusic)
+        {
+            MenuMusic = UGameplayStatics::CreateSound2D(this, Sound, 1.f, 1.f, 0.f, nullptr, false, false);
+            if (!MenuMusic)
+                return;
+            MenuMusic->bIsUISound = true; // oyun duraklatılmışken de çalsın
+            MenuMusic->SoundClassOverride = EUI::Model(this)->GetAudioClass("Music");
+        }
+        MenuMusic->FadeIn(1.5f);
+    }
+    else if (Screen == 1 && bPlaying)
+        MenuMusic->FadeOut(1.2f, 0.f);
+}
 void UErashuWorkbenchOverlay::NativeTick(const FGeometry &G, float D)
 {
     Super::NativeTick(G, D);
@@ -1661,6 +1686,7 @@ void UErashuWorkbenchOverlay::NativeTick(const FGeometry &G, float D)
                                                                               : ESlateVisibility::Collapsed);
     if (Screen != LastScreen)
     {
+        UpdateMenuMusic(Screen);
         if ((Screen == 0 || Screen == 2 || Screen == 4) && PondMenu)
         {
             PondMenu->Enter();
@@ -1863,6 +1889,8 @@ void UErashuWorkbenchOverlay::NativeDestruct()
     if (PondMenuHost)
         PondMenuHost->SetContent(SNullWidget::NullWidget);
     PondMenu.Reset();
+    if (MenuMusic)
+        MenuMusic->Stop();
     if (AssemblyPanel && AssemblyPanel->Preview)
         AssemblyPanel->Preview->Destroy();
     Super::NativeDestruct();
@@ -1879,7 +1907,7 @@ AErashuUIHost::AErashuUIHost()
           TEXT("/Game/UIUX/Revision3/Art/M_PreviewMetal.M_PreviewMetal"),
           TEXT("/Game/UIUX/Revision3/Audio/SC_Music.SC_Music"),
           TEXT("/Game/UIUX/Revision3/Audio/SC_Effects.SC_Effects"),
-          TEXT("/Game/UIUX/Revision3/Audio/SC_Interface.SC_Interface"),
+          TEXT("/Game/UIUX/Revision3/Audio/SC_Interface.SC_Interface"), MenuMusicPath,
           TEXT("/Game/UIUX/PondTheme/Art/T_PondMenu.T_PondMenu"),
           TEXT("/Game/UIUX/PondTheme/Art/T_AxolotlHead.T_AxolotlHead"), TEXT("/Game/UIUX/PondTheme/Art/T_Arm.T_Arm"),
           TEXT("/Game/UIUX/PondTheme/Art/T_Leg.T_Leg"), TEXT("/Game/UIUX/PondTheme/Fonts/PondTitle.PondTitle"),
