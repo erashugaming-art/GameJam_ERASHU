@@ -1,6 +1,7 @@
 #include "EnemyEncounterSubsystem.h"
 
 #include "EnemyEncounter.h"
+#include "PondSpawnPoint.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -37,4 +38,33 @@ void UEnemyEncounterSubsystem::OnWorldBeginPlay(UWorld& World)
     Encounter->bProvidePrototypeLimbManager = true;
     Encounter->bAllowDirectArenaMovement = true;
     Encounter->FinishSpawning(FTransform::Identity);
+}
+
+bool UEnemyEncounterSubsystem::ClaimEncounter(AEnemyEncounter* Encounter)
+{
+    if (ActiveEncounter.IsValid())
+    {
+        return ActiveEncounter.Get() == Encounter;
+    }
+    ActiveEncounter = Encounter;
+    return true;
+}
+
+void UEnemyEncounterSubsystem::ReleaseEncounter(AEnemyEncounter* Encounter)
+{
+    if (ActiveEncounter == Encounter)
+    {
+        ActiveEncounter.Reset();
+    }
+}
+
+void UEnemyEncounterSubsystem::RegisterPoint(APondSpawnPoint* Point)
+{
+    bHasAuthoredPoints = true;
+    Points.AddUnique(Point);
+}
+
+void UEnemyEncounterSubsystem::UnregisterPoint(APondSpawnPoint* Point)
+{
+    Points.Remove(Point);
 }

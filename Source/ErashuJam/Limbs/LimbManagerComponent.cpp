@@ -49,6 +49,22 @@ FLimbStats& FLimbStats::operator+=(const FLimbStats& Other)
     return *this;
 }
 
+FText FLimbData::GetAttackRangeText() const
+{
+    if (Modifiers.AttackRange == 0.f)
+    {
+        return FText::GetEmpty();
+    }
+    FNumberFormattingOptions Format;
+    Format.SetAlwaysSign(true);
+    const FText Value = FText::AsNumber(Modifiers.AttackRange, &Format);
+    if (Type == ELimbType::Head && Modifiers.AttackRange > 0.f)
+    {
+        return FText::Format(NSLOCTEXT("Limb", "HeadRange", "Menzil {0} · Görüş genişler"), Value);
+    }
+    return FText::Format(NSLOCTEXT("Limb", "PartRange", "Menzil {0}"), Value);
+}
+
 ULimbManagerComponent::ULimbManagerComponent()
 {
     PrimaryComponentTick.bCanEverTick = false;

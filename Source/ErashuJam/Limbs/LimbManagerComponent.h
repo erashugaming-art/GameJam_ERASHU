@@ -129,6 +129,7 @@ public:
     UFUNCTION(BlueprintPure, Category="Limb") TArray<ULimbSlotComponent*> GetSlots() const;
     UFUNCTION(BlueprintPure, Category="Limb") bool IsSlotOccupied(FName SlotId) const;
     UFUNCTION(BlueprintPure, Category="Limb") FLimbStats GetLimbModifiers() const { return CurrentModifiers; }
+    UFUNCTION(BlueprintPure, Category="Limb") bool IsUpgradeOpen() const { return bUpgradeOpen; }
     UFUNCTION(BlueprintPure, Category="Limb") TArray<FLimbData> GetCurrentOptions() const { return Options; }
     UFUNCTION(BlueprintPure, Category="Limb") int32 GetSelectedOption() const { return SelectedOption; }
     UFUNCTION(BlueprintPure, Category="Limb") FName GetPreviewSlot() const { return PreviewSlot; }

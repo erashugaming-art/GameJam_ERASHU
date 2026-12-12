@@ -1592,9 +1592,9 @@ TSharedRef<SWidget> UErashuWorkbenchOverlay::RebuildWidget()
         Legacy = CreateWidget<UUserWidget>(GetOwningPlayer(), Old);
         if (auto *Native = FindFProperty<FBoolProperty>(Old, "NativePanels"))
             Native->SetPropertyValue_InContainer(Legacy, true);
-        auto *CanvasSlot = Canvas->AddChildToCanvas(Legacy);
-        CanvasSlot->SetAnchors(FAnchors(0, 0, 1, 1));
-        CanvasSlot->SetOffsets(FMargin());
+        auto *LegacySlot = Canvas->AddChildToCanvas(Legacy);
+        LegacySlot->SetAnchors(FAnchors(0, 0, 1, 1));
+        LegacySlot->SetOffsets(FMargin());
         SettingsPanel = CreateWidget<UErashuSettingsPanel>(GetOwningPlayer(), UErashuSettingsPanel::StaticClass());
         AssemblyPanel = CreateWidget<UErashuAssemblyPanel>(GetOwningPlayer(), UErashuAssemblyPanel::StaticClass());
         auto Mount = [&](const TCHAR *Name, UUserWidget *Child) {

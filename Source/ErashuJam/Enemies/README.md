@@ -1,17 +1,30 @@
-# Düşman sistemi
+# Gölet karşılaşması
 
-1. **Sağlık ve ölüm.** Oyuncu ve düşman mevcut `BPC_Health` bileşenini kullanır. Bileşen eksikse karşılaşma yönetilen düşmana ekler. Unreal'ın `Apply Damage` olayı bu bileşene iletilir. Ölüm işlemi bir kez çalışır ve kontrolcüsü oyuncu olan son vuruş XP kazandırır.
-2. **Düşman davranışı.** Yönetilen `BP_EnemyCharacter` hedefe navigasyonla yaklaşır. Saldırı öncesi duraksar. Vuruş anında oyuncu menzilin dışındaysa veya görüş hattı kapanmışsa hasar uygulanmaz.
-3. **Dalgalar.** İlk dalgada hedef üç canlı düşmandır. Her 25 saniyede hedef iki artar, varsayılan üst sınır 24'tür. Düşmanlar oyuncudan uzakta, NavMesh üzerindeki erişilebilir noktalarda doğar.
-4. **İlerleme ve yenilgi.** Oyuncunun öldürdüğü temel düşman 10 XP verir. İlk seviye için 20 XP gerekir. Seviye başına gereken XP 5 artar. Seviye yükseldiğinde uzuv seçimi açılır. Can sıfıra inince hareket ve karşılaşma durur. **Yenildin** ekranında **R** veya **Yeniden Başlat** ile aynı harita baştan yüklenir.
-5. **Varyantlar.** İlk dalgada takipçi, ikinci dalgadan itibaren hızlı ve kırılgan koşucu, üçüncü dalgadan itibaren yavaş ve dayanıklı ağır düşman üretilebilir. Üçü de mevcut düşman Blueprint'ini kullanır. Karşılaşma aktöründen sağlık, hız ve hasar katsayıları ayarlanabilir.
+`EnemyEncounter` mevcut düşman takibini, yakın saldırıyı, sağlık ve ölümü, XP kazanımını, uzuv seçimini ve yenilgi ekranını yönetir. Spawn zamanlamasını kendi `PondSpawnDirector` bileşenine verir. `EnemyEncounterSubsystem` dünyada tek bir karşılaşmaya izin verir ve `DefaultGame.ini` içindeki `AutoStartMaps` listesinden mevcut prototip haritalarını başlatır. Haritaya yerleştirilmiş bir karşılaşma varsa otomatik aktör oluşturulmaz.
 
-## Deneme
+## Editörde kurulum
 
-`Lvl_TopDown`, `Level_TP_Beyza` veya `L_NPC` haritasında Play'e basın. Bu haritalarda geçici otomatik saldırı, kırmızı saldırı hazırlığı halkası ve XP geri bildirimi açıktır. Otomatik saldırı menzil ve görüş hattı içindeki en yakın farklı düşmanlardan, form seviyesi kadar hedefe vurur. Yeterli XP toplandığında `LimbManager` uzuv seçimini açar. Oyuncu Blueprint'inde sağlık bileşeni bulunmuyorsa karşılaşma mevcut `BPC_Health` ile 100 can ekler.
+1. Haritaya bir **Enemy Encounter** yerleştirin. **Health Class** alanına mevcut `BPC_Health`, **Enemy Class** alanına varyantların ortak kullanacağı `BP_EnemyCharacter` sınıfını verin. Her varyant kendi **Character Class** alanında bu sınıfı geçersiz kılabilir. Kullanılan sınıflar karşılaşma başında hazırlanır.
+2. Karşılaşmanın **Spawn Settings** ve **Variants** alanlarını düzenleyin veya tekrar kullanılabilir bir **Pond Spawn Data** Data Asset oluşturup **Spawn Data** alanına atayın. Data Asset her iki alanın yerini alır. **Max Alive** ve **Spawn Min/Max Distance** her karşılaşma aktöründe ayarlanır.
+   Her varyantın üzerinde gösterilen şekil **Marker Mesh**, **Marker Rotation** ve **Marker Scale** alanlarından ayarlanır.
+3. Girişlere **Pond Spawn Point** aktörleri yerleştirin. Aynı geçidi paylaşan noktalar aynı **Route** değerini kullanır. **Families**, **Surfaces** ve **Region** ile noktaları filtreleyin. Örneğin kıyıya balık, kayaya kerevit, su kenarına su böceği, açık kıyı ve sazlığa balıkçıl atayabilirsiniz. Boş aile ve zemin listeleri tüm değerleri kabul eder. **Water** için yüzebilen bir düşman ve noktanın içinde bulunduğu **Water Volume**, **Air** için uçabilen bir düşman gerekir.
+4. Kaçış yollarına **Escape Anchor** işaretli noktalar ekleyin ve **Route** verin. Sadece çıkış olarak kullanılan noktalarda **Allow Spawn** kapatılabilir. Çıkışın oyuncudan erişilebilir olması gerekir. NavMesh kullanılmayan düz çıkışlar için **Allow Ground Escape** ile zemin ve engel kontrolünü açabilirsiniz. Aynı rotada aktif düşman veya bekleyen uyarı varken o rota açık sayılmaz. Geçerli giriş veya açık çıkış yoksa grup ertelenir.
+5. **Warning Seconds** doğuş öncesindeki rezervasyon süresini, **Arrival Attack Delay** doğan düşmanın saldırı gecikmesini belirler. Doğuş göstergesi varsayılan olarak kapalıdır. **Use Screen Warning** ve **Warning Effect** ile doğuş göstergesi eklenebilir. **On Spawn Warning** ve **On Spawn Warning Resolved** olayları özel UI veya VFX için aynı kimliği iletir. **Pond Enemy** arayüzü **On Pond Combat Ready** olayını sağlar.
+6. **Vision Settings** sis geçişini ve takılı kafa başına kamera uzaklığını kontrol eder. Saldırı menzili ve sis aynı menzil hesabını kullanır. **Show Arena Warning Circle** ve **Show Arena Warning Line** saldırı işaretlerini sisin üstünde gösterir.
 
-Varsayılan karşılaşmayı başka bir haritada açmak için haritanın kısa adını `Config/DefaultGame.ini` içindeki **AutoStartMaps** listesine ekleyin. Haritaya özel ayarlar için bir **EnemyEncounter** aktörü yerleştirip **Enemy Class** ve **Health Class** alanlarını doldurun. Elle yerleştirilmiş karşılaşma varsa ikinci bir aktör oluşturulmaz. Engellerin etrafından takip için NavMesh gerekir. Otomatik prototip karşılaşmalarında NavMesh kullanılamadığında zemin kontrolü ve doğrudan takip devreye girebilir. Gerçek oyuncu saldırısı bağlandığında saldırıda `Apply Damage` çağırın, **Event Instigator** olarak oyuncunun kontrolcüsünü verin ve prototip otomatik saldırıyı kapatın.
+Yerleştirilmiş noktası bulunmayan otomatik prototip haritaları oyuncu çevresinde sekiz yön grubu kullanır. NavMesh bulunamadığında zemin, kapsül boşluğu ve yürünebilir bir çıkış aranır. Kayıtlı noktaların olduğu haritalar bu düzeni devreye sokmaz.
 
-Saldırı hazırlığı, düşman ölümü, oyuncu ölümü ve XP değişimi Blueprint olaylarıyla animasyon, VFX ve HUD'a bağlanabilir. Bu dilimde XP doğrudan verilir. XP yerde toplanan bir nesne olarak üretilmez.
+## Varsayılan dalga
 
-Varsayılan karşılaşma düşman öldüğünde **Hit** efektini düşmanın konumunda, oyuncu seviye atladığında **Upgrade** efektini oyuncunun ayaklarında oynatır. İkisi de **EnemyEncounter → Encounter → VFX** altında değiştirilebilir.
+| Süre | Grup |
+| --- | --- |
+| 0–4 sn | Bütçe elverdiğinde 0,75–1,1 sn arayla açılış grupları |
+| 4–18 sn | 1–1,45 sn arayla çift takipçi veya takipçi ve rota tutucu |
+| 18–30 sn | 1,7–2,2 sn arayla baskı grupları. İkinci kademe düşmanlar ve elit açıldıkça havuza girer |
+| 30–34 sn | Takviyesiz toparlanma |
+
+Dalgaların tehdit bütçeleri sırasıyla 5, 6, 7 ve 8’dir. Son dalga ayarı tekrar kullanılır. Varsayılan kademe maliyetleri 1, 2 ve 4’tür. Elit dördüncü dalgada açılır. Aynı anda en fazla bir elit aktif veya beklemede olabilir. **Rotate Group Patterns** açıkken eşit büyüklükteki gruplar sırayla kullanılır. Boş yuva veya geçerli giriş azaldığında daha küçük gruplar denenir.
+
+Uyarılar tehdidi ve aktör yuvasını önceden ayırır. Başarılı doğuş puanı aktif tehdide taşır. Başarısız doğuş, uyarı iptali, ölüm veya despawn ilgili puanı geri verir. Uzuv seçimi uyarıları iptal eder ve seçim kapanınca ayarlanan gecikmeden sonra tek bir yeni kontrol başlatır.
+
+Mevcut prototip otomatik saldırı, oyuncu kontrolcüsünden gelen son vuruşun XP vermesi ve seviye atlayınca uzuv seçiminin açılması korunur. Gerçek oyuncu saldırısı bağlandığında `Apply Damage` çağrısının **Event Instigator** alanına oyuncunun kontrolcüsünü verin ve prototip otomatik saldırıyı kapatın.

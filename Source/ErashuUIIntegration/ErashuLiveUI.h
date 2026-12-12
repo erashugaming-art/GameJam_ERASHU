@@ -10,6 +10,9 @@ class AEnemyEncounter;
 class UInputComponent;
 class UEnhancedInputLocalPlayerSubsystem;
 class UInputMappingContext;
+class UBorder;
+class UProgressBar;
+class UTextBlock;
 UCLASS()
 class ERASHUUIINTEGRATION_API UErashuLiveLimbWidget : public ULimbUpgradeWidget
 {
@@ -72,6 +75,12 @@ class ERASHUUIINTEGRATION_API AErashuLiveUI : public AActor
     TWeakObjectPtr<ULimbManagerComponent> Limbs;
     TWeakObjectPtr<AEnemyEncounter> Encounter;
     UPROPERTY() TObjectPtr<UInputComponent> UIInput;
+    UPROPERTY(Transient) TObjectPtr<UBorder> PlayerHealthPanel;
+    UPROPERTY(Transient) TObjectPtr<UProgressBar> PlayerHealthFill;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> PlayerHealthStatus;
+    UPROPERTY(Transient) TObjectPtr<UTextBlock> PlayerHealthValue;
+    TWeakObjectPtr<UActorComponent> DisplayedHealthSource;
+    FTimerHandle HealthTimer;
     UPROPERTY() TArray<TObjectPtr<UInputMappingContext>> SourceContexts;
     UPROPERTY() TArray<TObjectPtr<UInputMappingContext>> RuntimeContexts;
     TMap<TWeakObjectPtr<UUserWidget>, ESlateVisibility> HiddenCounters;
@@ -84,13 +93,16 @@ class ERASHUUIINTEGRATION_API AErashuLiveUI : public AActor
     ESlateVisibility ShellVisibility = ESlateVisibility::Visible;
     bool bOwnsPause = false, bHasRun = false;
     int32 LastPage = -1;
-    float HealthPrevious = -1, OriginalDamage = 10;
+    double DisplayedHealth = -1., DisplayedMaxHealth = -1.;
+    float OriginalDamage = 10;
     double NextPoll = 0;
     UFUNCTION() void SettingsApplied(const FErashuPreferences &P);
     UFUNCTION() void Progress(int32 Level, int32 XP, int32 Required);
     UFUNCTION() void Defeated();
     UFUNCTION() void UpgradeFinished(bool Placed, FName Id);
     void Connect();
+    void BuildPlayerHealthHUD();
+    void UpdatePlayerHealth();
     void UpdateHUD();
     void ApplyInput();
     void SetMenuMode(bool Menu);

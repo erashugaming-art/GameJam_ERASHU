@@ -4,6 +4,17 @@
 #include "Limbs/LimbSlotComponent.h"
 #include "Enemies/EnemyEncounter.h"
 #include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Components/Border.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/ProgressBar.h"
+#include "Components/SizeBox.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Styling/CoreStyle.h"
+#include "TimerManager.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Engine/Font.h"
@@ -84,6 +95,11 @@ FErashuLimbDefinition Definition(const FLimbData &D, bool Selectable)
     L.Description = FText::FromString(D.Description.ToString() +
                                       FString::Printf(TEXT("\nHasar +%.0f · Hız +%.0f · Can +%.0f"), D.Modifiers.Damage,
                                                       D.Modifiers.MovementSpeed, D.Modifiers.Health));
+    const FText Range = D.GetAttackRangeText();
+    if (!Range.IsEmpty())
+    {
+        L.Description = FText::Format(NSLOCTEXT("ErashuLiveUI", "WithAttackRange", "{0}\n{1}"), L.Description, Range);
+    }
     L.Kind = FName(*TypeName(D.Type));
     L.SkeletalMesh = D.SkeletalMesh;
     L.StaticMesh = D.SkeletalMesh ? nullptr : D.StaticMesh.Get();
@@ -202,7 +218,7 @@ bool UErashuLiveLimbWidget::Commit(const TMap<FName, FName> &Draft, FText &Error
         return false;
     auto Existing = Live::Attached(Manager);
     int32 Added = 0;
-    FName SlotId, Id;
+    FName TargetSlot, Id;
     for (auto &P : Existing)
         if (Draft.FindRef(P.Key) != P.Value.Data.Id)
         {
@@ -213,7 +229,7 @@ bool UErashuLiveLimbWidget::Commit(const TMap<FName, FName> &Draft, FText &Error
         if (!Existing.Contains(P.Key))
         {
             ++Added;
-            SlotId = P.Key;
+            TargetSlot = P.Key;
             Id = P.Value;
         }
     if (Added != 1)
@@ -223,13 +239,13 @@ bool UErashuLiveLimbWidget::Commit(const TMap<FName, FName> &Draft, FText &Error
     }
     auto Options = Manager->GetCurrentOptions();
     int32 I = Options.IndexOfByPredicate([Id](const auto &D) { return D.Id == Id; });
-    if (I == INDEX_NONE || !Manager->CanPlaceUpgradeAt(Options[I], SlotId))
+    if (I == INDEX_NONE || !Manager->CanPlaceUpgradeAt(Options[I], TargetSlot))
     {
         Error = FText::FromString(TEXT("Geliştirme seçeneği artık geçerli değil."));
         return false;
     }
     TGuardValue<bool> Guard(bCommitting, true);
-    if (!Manager->SelectLimb(I) || !Manager->PreviewLimb(SlotId) || !Manager->ConfirmPlacement())
+    if (!Manager->SelectLimb(I) || !Manager->PreviewLimb(TargetSlot) || !Manager->ConfirmPlacement())
     {
         Error = FText::FromString(TEXT("Uzuv takılamadı. Seçimin korunuyor."));
         return false;
@@ -397,6 +413,10 @@ void AErashuLiveUI::Connect()
             StartRun();
     };
     Overlay->AddToPlayerScreen(20);
+    BuildPlayerHealthHUD();
+    UpdatePlayerHealth();
+    if (PlayerHealthPanel)
+        GetWorldTimerManager().SetTimer(HealthTimer, this, &ThisClass::UpdatePlayerHealth, .05f, true);
     for (FName Name : {"ArenaPreview", "PreviewBody", "PlayerHalo", "DebugPanel"})
         if (auto *W = Overlay->Legacy->GetWidgetFromName(Name))
             W->SetVisibility(ESlateVisibility::Collapsed);
@@ -486,6 +506,7 @@ void AErashuLiveUI::Defeated()
 {
     if (!Overlay)
         return;
+    UpdatePlayerHealth();
     // Retain the gameplay-owned defeat widget and its public visibility/restart contract.
     // Its presentation is replaced by our CommonUI screen; no gameplay class is edited.
     if (Encounter.IsValid())
@@ -570,6 +591,105 @@ void AErashuLiveUI::Tick(float D)
         }
     UpdateHUD();
 }
+void AErashuLiveUI::BuildPlayerHealthHUD()
+{
+    auto *HUD = Cast<UUserWidget>(Overlay->Legacy->GetWidgetFromName("HUD"));
+    auto *HealthBack = HUD ? HUD->GetWidgetFromName("HealthBack") : nullptr;
+    auto *Canvas = HealthBack ? Cast<UCanvasPanel>(HealthBack->GetParent()) : nullptr;
+    if (!Canvas)
+        return;
+
+    UWidgetTree *Tree = HUD->WidgetTree;
+    PlayerHealthPanel = Tree->ConstructWidget<UBorder>(UBorder::StaticClass(), "PlayerHealthPanel");
+    PlayerHealthPanel->SetBrush(FSlateRoundedBoxBrush(FLinearColor(FColor(15, 22, 23, 246)), 8.f,
+                                                    FLinearColor(FColor(112, 91, 65)), 1.f));
+    PlayerHealthPanel->SetPadding(FMargin(14.f, 9.f));
+    PlayerHealthPanel->SetVisibility(ESlateVisibility::Collapsed);
+    PlayerHealthPanel->SetRenderTransformPivot(FVector2D::ZeroVector);
+    auto *Preferences = GetGameInstance()->GetSubsystem<UErashuUISubsystem>();
+    PlayerHealthPanel->SetRenderScale(FVector2D(Preferences->Committed.HudScale));
+
+    auto *Position = Canvas->AddChildToCanvas(PlayerHealthPanel);
+    Position->SetPosition(FVector2D(72, 56));
+    Position->SetSize(FVector2D(312, 70));
+    Position->SetZOrder(5);
+
+    auto *Column = Tree->ConstructWidget<UVerticalBox>();
+    PlayerHealthPanel->SetContent(Column);
+    auto *Header = Tree->ConstructWidget<UHorizontalBox>();
+    Column->AddChildToVerticalBox(Header)->SetPadding(FMargin(0.f, 0.f, 0.f, 6.f));
+
+    PlayerHealthStatus = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), "PlayerHealthStatus");
+    PlayerHealthStatus->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 17));
+    Header->AddChildToHorizontalBox(PlayerHealthStatus)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    PlayerHealthValue = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), "PlayerHealthValue");
+    PlayerHealthValue->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 19));
+    PlayerHealthValue->SetColorAndOpacity(FSlateColor(FLinearColor(FColor(255, 246, 224))));
+    Header->AddChildToHorizontalBox(PlayerHealthValue);
+
+    auto *Track = Tree->ConstructWidget<USizeBox>();
+    Track->SetHeightOverride(12.f);
+    Column->AddChildToVerticalBox(Track);
+    PlayerHealthFill = Tree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), "PlayerHealthFill");
+    FProgressBarStyle Style;
+    Style.SetBackgroundImage(FSlateColorBrush(FLinearColor(FColor(59, 43, 49))));
+    Style.SetFillImage(FSlateColorBrush(FLinearColor::White));
+    PlayerHealthFill->SetWidgetStyle(Style);
+    PlayerHealthFill->SetBorderPadding(FVector2D::ZeroVector);
+    Track->SetContent(PlayerHealthFill);
+
+    for (FName Name : {"HealthBack", "HealthCaption", "HealthChip", "HealthEmblem", "HealthFill", "HealthTrail", "HealthValue"})
+        if (auto *Widget = HUD->GetWidgetFromName(Name))
+            Widget->SetVisibility(ESlateVisibility::Collapsed);
+}
+
+void AErashuLiveUI::UpdatePlayerHealth()
+{
+    if (!PlayerHealthPanel)
+        return;
+
+    // BPC_Health exposes OnDeath only. Use a timer to also pick up healing and maximum health changes.
+    APawn *CurrentPawn = Controller.IsValid() ? Controller->GetPawn() : nullptr;
+    UClass *HealthClass = Encounter.IsValid() ? Encounter->HealthClass.Get() : nullptr;
+    UActorComponent *Source = CurrentPawn && HealthClass ? CurrentPawn->GetComponentByClass(HealthClass) : nullptr;
+    const double Max = Live::Number(Source, "MaxHealth");
+    const double Current = Live::Number(Source, "CurrentHealth");
+    if (!Source || !FMath::IsFinite(Max) || Max <= 0. || !FMath::IsFinite(Current))
+    {
+        PlayerHealthPanel->SetVisibility(ESlateVisibility::Collapsed);
+        DisplayedHealthSource.Reset();
+        return;
+    }
+
+    const double HP = FMath::Clamp(Current, 0., Max);
+    const bool bSameSource = Source == DisplayedHealthSource.Get();
+    if (bSameSource && HP == DisplayedHealth && Max == DisplayedMaxHealth)
+        return;
+
+    if (bSameSource && HP < DisplayedHealth && Current < DisplayedHealth &&
+        GetGameInstance()->GetSubsystem<UErashuUISubsystem>()->Committed.DamageFlash)
+    {
+        Live::Number(Overlay->Legacy->GetWidgetFromName("HUD"), "DamagePulse", 1.);
+    }
+    DisplayedHealthSource = Source;
+    DisplayedHealth = HP;
+    DisplayedMaxHealth = Max;
+
+    const float Fraction = HP / Max;
+    const bool bCritical = HP > 0. && Fraction <= .25f;
+    const FColor Fill = bCritical ? FColor(255, 149, 101) : FColor(220, 102, 111);
+    const FColor Label = bCritical ? FColor(255, 181, 140) : FColor(230, 207, 171);
+    PlayerHealthPanel->SetVisibility(ESlateVisibility::HitTestInvisible);
+    PlayerHealthFill->SetPercent(Fraction);
+    PlayerHealthFill->SetFillColorAndOpacity(FLinearColor(Fill));
+    PlayerHealthStatus->SetText(bCritical ? NSLOCTEXT("ErashuHUD", "CriticalHealth", "KRİTİK CAN")
+                                         : NSLOCTEXT("ErashuHUD", "Health", "CAN"));
+    PlayerHealthStatus->SetColorAndOpacity(FSlateColor(FLinearColor(Label)));
+    PlayerHealthValue->SetText(FText::Format(NSLOCTEXT("ErashuHUD", "HealthValue", "{0} / {1}"),
+                                             FText::AsNumber(FMath::CeilToDouble(HP)),
+                                             FText::AsNumber(FMath::CeilToDouble(Max))));
+}
+
 void AErashuLiveUI::UpdateHUD()
 {
     if (!Overlay || !Pawn.IsValid())
@@ -577,20 +697,6 @@ void AErashuLiveUI::UpdateHUD()
     auto *H = Cast<UUserWidget>(Overlay->Legacy->GetWidgetFromName("HUD"));
     if (!H)
         return;
-    TInlineComponentArray<UActorComponent *> Components(Pawn.Get());
-    for (auto *C : Components)
-    {
-        if (!FindFProperty<FNumericProperty>(C->GetClass(), "CurrentHealth") ||
-            !FindFProperty<FNumericProperty>(C->GetClass(), "MaxHealth"))
-            continue;
-        double HP = Live::Number(C, "CurrentHealth"), Max = Live::Number(C, "MaxHealth");
-        if (HealthPrevious >= 0 && HP < HealthPrevious)
-            Live::Number(H, "DamagePulse", 1);
-        HealthPrevious = HP;
-        Live::Number(H, "Health", Max > 0 ? FMath::Clamp(HP / Max, 0., 1.) : 0);
-        Live::Text(H, "HealthValue", FString::Printf(TEXT("%.0f / %.0f"), FMath::Max(0., HP), Max));
-        break;
-    }
     if (Encounter.IsValid())
     {
         int32 Level = Encounter->GetEncounterLevel(),
@@ -662,8 +768,10 @@ void AErashuLiveUI::UpdateHUD()
     if (!P->Committed.DamageFlash)
         Live::Number(H, "DamagePulse", 0);
 }
-void AErashuLiveUI::SettingsApplied(const FErashuPreferences &)
+void AErashuLiveUI::SettingsApplied(const FErashuPreferences &Preferences)
 {
+    if (PlayerHealthPanel)
+        PlayerHealthPanel->SetRenderScale(FVector2D(Preferences.HudScale));
     ApplyInput();
 }
 void AErashuLiveUI::ApplyInput()
@@ -769,6 +877,7 @@ void AErashuLiveUI::RestoreInput()
 }
 void AErashuLiveUI::EndPlay(const EEndPlayReason::Type R)
 {
+    GetWorldTimerManager().ClearTimer(HealthTimer);
     for (auto &Pair : HiddenCounters)
         if (Pair.Key.IsValid() && Pair.Key->GetVisibility() == ESlateVisibility::Collapsed)
             Pair.Key->SetVisibility(Pair.Value);

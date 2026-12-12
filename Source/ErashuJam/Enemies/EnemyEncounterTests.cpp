@@ -1,5 +1,6 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "EnemyAutomationArena.h"
 #include "EnemyEncounter.h"
 #include "EnemyDefeatWidget.h"
 #include "EnemyHealthLink.h"
@@ -39,6 +40,17 @@ bool FEnemyEncounterTest::RunTest(const FString& Parameters)
     {
         return false;
     }
+    if (Parameters.IsEmpty())
+    {
+        StartEnemyAutomationArena(*World);
+        ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(2.75f));
+        ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this]
+        {
+            RunTest(TEXT("ArenaStarted"));
+            return true;
+        }));
+        return true;
+    }
     TActorIterator<AEnemyEncounter> Encounters(World);
     if (!TestTrue(TEXT("The arena activates its enemy encounter"), bool(Encounters)))
     {
@@ -52,7 +64,7 @@ bool FEnemyEncounterTest::RunTest(const FString& Parameters)
     Encounter->bPrototypeAutoAttack = false;
     TestEqual(TEXT("The starting form hits one target per attack"), Encounter->GetAutoAttackTargetLimit(), 1);
     APlayerController* PC = World->GetFirstPlayerController();
-    APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+    ACharacter* Pawn = PC ? PC->GetCharacter() : nullptr;
     if (!TestNotNull(TEXT("Possessed test character"), Pawn))
     {
         return false;
@@ -103,14 +115,14 @@ bool FEnemyEncounterTest::RunTest(const FString& Parameters)
     const TSharedRef<EMouseCaptureMode> CaptureBeforeDefeat = MakeShared<EMouseCaptureMode>(EMouseCaptureMode::NoCapture);
     ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.4f));
     ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, LimbManager = TWeakObjectPtr<ULimbManagerComponent>(Limbs),
-        LocalPawn = TWeakObjectPtr<APawn>(Pawn), ActiveEncounter = TWeakObjectPtr<AEnemyEncounter>(Encounter), CaptureBeforeDefeat]
+        LocalPawn = TWeakObjectPtr<ACharacter>(Pawn), ActiveEncounter = TWeakObjectPtr<AEnemyEncounter>(Encounter), CaptureBeforeDefeat]
     {
         if (ULimbManagerComponent* Manager = LimbManager.Get())
         {
             TestEqual(TEXT("The earned level opens the three-card limb screen"), Manager->GetCurrentOptions().Num(), 3);
             Manager->CancelPlacement();
         }
-        ACharacter* Defeated = Cast<ACharacter>(LocalPawn.Get());
+        ACharacter* Defeated = LocalPawn.Get();
         AEnemyEncounter* Director = ActiveEncounter.Get();
         if (TestNotNull(TEXT("The player remains available for the defeat test"), Defeated)
             && TestNotNull(TEXT("The encounter remains available for the defeat test"), Director))

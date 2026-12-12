@@ -108,8 +108,9 @@ FText RarityName(ELimbRarity Rarity)
     return FText::GetEmpty();
 }
 
-FText FormatModifiers(const FLimbStats& Stats)
+FText FormatModifiers(const FLimbData& Data)
 {
+    const FLimbStats& Stats = Data.Modifiers;
     TArray<FText> Lines;
     const auto Add = [&Lines](const FText& Name, float Value)
     {
@@ -123,7 +124,11 @@ FText FormatModifiers(const FLimbStats& Stats)
     Add(LOCTEXT("MoveSpeed", "Hareket hızı"), Stats.MovementSpeed);
     Add(LOCTEXT("Health", "Maks. sağlık"), Stats.Health);
     Add(LOCTEXT("AttackSpeed", "Saldırı hızı"), Stats.AttackSpeed);
-    Add(LOCTEXT("AttackRange", "Menzil"), Stats.AttackRange);
+    const FText Range = Data.GetAttackRangeText();
+    if (!Range.IsEmpty())
+    {
+        Lines.Add(Range);
+    }
     return FText::Join(FText::FromString(TEXT("\n")), Lines);
 }
 
@@ -391,7 +396,7 @@ void ULimbUpgradeWidget::ShowCards()
         UTextBlock* Description = MakeText(WidgetTree, Data.Description, 14);
         Description->SetAutoWrapText(true);
         Card->AddChildToVerticalBox(Description)->SetPadding(FMargin(0, 8, 0, 8));
-        Card->AddChildToVerticalBox(MakeText(WidgetTree, FormatModifiers(Data.Modifiers), 15));
+        Card->AddChildToVerticalBox(MakeText(WidgetTree, FormatModifiers(Data), 15));
         const auto Select = [this, Index]
         {
             Manager->SelectLimb(Index);

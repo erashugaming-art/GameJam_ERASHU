@@ -59,6 +59,8 @@ struct ERASHUJAM_API FLimbData
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb", meta=(ClampMin="0")) float SelectionWeight = 1.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") FTransform AttachmentTransform;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Limb") TArray<ELimbSlotType> CompatibleSlotTypes;
+
+    FText GetAttackRangeText() const;
 };
 
 UCLASS(BlueprintType)
