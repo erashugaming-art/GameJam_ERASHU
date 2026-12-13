@@ -1,12 +1,16 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Engine/TimerHandle.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "UObject/ObjectKey.h"
 #include "JellyGameplayVFXSubsystem.generated.h"
 
 class AController;
 class UDamageType;
 class UNiagaraSystem;
+class UMaterialInstanceDynamic;
+class UMeshComponent;
 
 /**
  * Plays the jelly gameplay hit VFX:
@@ -32,8 +36,20 @@ private:
 	UPROPERTY()
 	TObjectPtr<UNiagaraSystem> EnemyHitSystem;
 
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> EnemyFlashMaterial;
+
+	struct FEnemyFlash
+	{
+		TArray<TWeakObjectPtr<UMeshComponent>> Meshes;
+		FTimerHandle Timer;
+	};
+	TMap<FObjectKey, FEnemyFlash> EnemyFlashes;
+
 	FDelegateHandle ActorSpawnedHandle;
 	void WatchActor(AActor* Actor);
+	void FlashEnemy(AActor& Actor);
+	void ClearEnemyFlash(FObjectKey ActorKey);
 
 	UFUNCTION()
 	void HandleDamage(AActor* DamagedActor, float Damage, const UDamageType* DamageType,

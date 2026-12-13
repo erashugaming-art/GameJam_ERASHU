@@ -100,17 +100,11 @@ bool FPondArenaVisionTest::RunTest(const FString&)
         TestFalse(TEXT("The head card includes the real range bonus"), Head.GetAttackRangeText().IsEmpty());
 
         TArray<FName> HeadSlots;
-        for (const ELimbSlotType Type : {ELimbSlotType::Top, ELimbSlotType::Shoulder})
+        for (const ULimbSlotComponent* Slot : Limbs->GetAvailableSlots(Head))
         {
-            for (const ULimbSlotComponent* Slot : Limbs->GetAvailableSlots(Head))
-            {
-                if (Slot->SlotType == Type)
-                {
-                    HeadSlots.Add(Slot->GetRuntimeId());
-                }
-            }
+            HeadSlots.Add(Slot->GetRuntimeId());
         }
-        if (!TestEqual(TEXT("The head fits the top and both shoulders"), HeadSlots.Num(), 3))
+        if (!TestTrue(TEXT("The active form has at least three available head slots"), HeadSlots.Num() >= 3))
         {
             return true;
         }
@@ -167,9 +161,12 @@ bool FPondArenaVisionTest::RunTest(const FString&)
                 BaseRange + Head.Modifiers.AttackRange);
             TestEqual(TEXT("The overlay immediately reflects the new range"), Ref->ArenaVision->Widget->FogStartRadius,
                 Ref->GetPlayerAttackRange() + Ref->VisionSettings.FogPadding);
-            TestEqual(TEXT("One head targets four percent more distance"), Ref->ArenaVision->TargetArmLength, BaseLength * 1.04f);
+            const float FormLength = BaseLength *
+                static_cast<float>(Manager.GetFormCameraScale()) / Ref->ArenaVision->BaseFormCameraScale;
+            TestTrue(TEXT("One head adds four percent to the current form camera length"),
+                FMath::IsNearlyEqual(Ref->ArenaVision->TargetArmLength, FormLength * 1.04f, .2f));
             TestTrue(TEXT("The camera interpolates rather than jumping"),
-                FMath::IsNearlyEqual(Ref->ArenaVision->CameraArm->TargetArmLength, BaseLength));
+                FMath::IsNearlyEqual(Ref->ArenaVision->CameraArm->TargetArmLength, FormLength, .2f));
         }, .4f));
 
         ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Ref, BaseLength]
@@ -179,7 +176,9 @@ bool FPondArenaVisionTest::RunTest(const FString&)
                 return;
             }
             TestTrue(TEXT("The camera reaches the one-head target"),
-                FMath::IsNearlyEqual(Ref->ArenaVision->CameraArm->TargetArmLength, BaseLength * 1.04f, .2f));
+                FMath::IsNearlyEqual(Ref->ArenaVision->CameraArm->TargetArmLength,
+                    BaseLength * static_cast<float>(Ref->PlayerLimbs->GetFormCameraScale())
+                    / Ref->ArenaVision->BaseFormCameraScale * 1.04f, .2f));
             CapturePondVision(TEXT("1-head.png"));
         }, .6f));
 
@@ -210,10 +209,67 @@ bool FPondArenaVisionTest::RunTest(const FString&)
                 Ref->GetPlayerAttackRange() + Ref->VisionSettings.FogPadding);
             const USpringArmComponent* Camera = Ref->ArenaVision->CameraArm.Get();
             TestTrue(TEXT("The camera reaches the twelve percent upper limit"),
-                FMath::IsNearlyEqual(Camera->TargetArmLength, BaseLength * 1.12f, .2f));
+                FMath::IsNearlyEqual(Camera->TargetArmLength,
+                    BaseLength * static_cast<float>(Ref->PlayerLimbs->GetFormCameraScale())
+                    / Ref->ArenaVision->BaseFormCameraScale * 1.12f, .2f));
             TestTrue(TEXT("The overhead camera keeps its original tilt"), Camera->GetRelativeRotation().Equals(BaseTilt));
             CapturePondVision(TEXT("3-heads.png"));
         }, .6f));
+        ADD_LATENT_AUTOMATION_COMMAND(FDelayedFunctionLatentCommand([this, Ref, Head]
+        {
+            if (!Ref.IsValid() || !Ref->PlayerLimbs.IsValid())
+            {
+                return;
+            }
+            ULimbManagerComponent& Manager = *Ref->PlayerLimbs.Get();
+            const float RangeBefore = Ref->GetPlayerAttackRange();
+            const int32 FormBefore = Manager.GetFormLevel();
+            const double CameraScaleBefore = Manager.GetFormCameraScale();
+            FLimbData Filler = Head;
+            Filler.Id = TEXT("VisionEvolutionFiller");
+            Filler.Type = ELimbType::Arm;
+            Filler.Modifiers.AttackRange = 0.f;
+            TArray<FName> EmptySlotIds;
+            for (const ULimbSlotComponent* Slot : Manager.GetSlots())
+            {
+                if (!Manager.IsSlotOccupied(Slot->GetRuntimeId()))
+                {
+                    EmptySlotIds.Add(Slot->GetRuntimeId());
+                }
+            }
+            for (FName SlotId : EmptySlotIds)
+            {
+                TestTrue(TEXT("Fill a remaining slot to evolve"), Manager.AttachLimb(Filler, SlotId));
+            }
+            TestEqual(TEXT("The next life form begins"), Manager.GetFormLevel(), FormBefore + 1);
+            TestTrue(TEXT("Crab form keeps the prior camera distance and moves slightly farther"),
+                Manager.GetFormCameraScale() >= CameraScaleBefore * 1.07);
+            TestEqual(TEXT("Evolved heads are stored"), Manager.CountMountedType(ELimbType::Head), 0);
+            TestEqual(TEXT("All chosen heads remain owned"), Manager.CountOwnedType(ELimbType::Head), 3);
+            TestEqual(TEXT("Head range survives evolution"), Ref->GetPlayerAttackRange(), RangeBefore);
+            TestEqual(TEXT("Fog stays at the accumulated range"), Ref->ArenaVision->Widget->FogStartRadius,
+                RangeBefore + Ref->VisionSettings.FogPadding);
+            const UPondArenaVision& Vision = *Ref->ArenaVision;
+            const float ExpectedLength = Vision.BaseArmLength *
+                static_cast<float>(Manager.GetFormCameraScale()) / Vision.BaseFormCameraScale * 1.12f;
+            TestTrue(TEXT("Camera retains all head zoom after the form camera adjustment"),
+                FMath::IsNearlyEqual(Vision.TargetArmLength, ExpectedLength, .2f));
+
+            const TArray<ULimbSlotComponent*> NewSlots = Manager.GetSlots();
+            if (TestTrue(TEXT("The next form has a free head slot"), !NewSlots.IsEmpty()))
+            {
+                TestTrue(TEXT("Choose another head in the next form"),
+                    Manager.AttachLimb(Head, NewSlots[0]->GetRuntimeId()));
+                TestEqual(TEXT("Head history grows in the next form"), Manager.CountOwnedType(ELimbType::Head), 4);
+                TestEqual(TEXT("New head expands fog clearance further"), Ref->GetPlayerAttackRange(),
+                    RangeBefore + Head.Modifiers.AttackRange);
+                const UPondArenaVision& UpdatedVision = *Ref->ArenaVision;
+                const float FourHeadLength = UpdatedVision.BaseArmLength *
+                    static_cast<float>(Manager.GetFormCameraScale()) / UpdatedVision.BaseFormCameraScale * 1.16f;
+                TestTrue(TEXT("Fourth head continues camera zoom in the next form"),
+                    FMath::IsNearlyEqual(UpdatedVision.TargetArmLength, FourHeadLength, .2f));
+            }
+        }, .2f));
         ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.25f));
         return true;
     }));

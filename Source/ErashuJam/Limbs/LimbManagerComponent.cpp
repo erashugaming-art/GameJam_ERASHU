@@ -1244,11 +1244,12 @@ bool ULimbManagerComponent::PickUpNearestLimb()
 void ULimbManagerComponent::RecalculateCharacterStats()
 {
     const bool bEvolved = (bUseEncounterLifeForms || !bEnablePrototypePickup) && !bUseManualLimbCampaign && EvolveIfReady();
-    CurrentModifiers = FLimbStats();
+    CurrentModifiers = CarriedEncounterModifiers;
     for (const auto& Pair : AttachedLimbs)
     {
         CurrentModifiers += Pair.Value.Data.Modifiers;
     }
+    CurrentModifiers.MovementSpeed *= LimbMovementSpeedBonusScale;
     if (ACharacter* Character = Cast<ACharacter>(GetOwner()))
     {
         if (bUseManualLimbCampaign || bUseEncounterLifeForms)

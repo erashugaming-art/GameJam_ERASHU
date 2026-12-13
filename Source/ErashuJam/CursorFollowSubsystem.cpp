@@ -6,6 +6,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputAction.h"
+#include "Limbs/LimbManagerComponent.h"
 #include "TimerManager.h"
 
 void UCursorFollowSubsystem::OnWorldBeginPlay(UWorld& World)
@@ -109,6 +110,12 @@ void UCursorFollowSubsystem::ApplyMovementInput(float, FVector, FVector)
 
     const APlayerController* Controller = ObservedController.Get();
     if (!Controller || Controller->GetPawn() != Character || Controller->IsMoveInputIgnored() || !Controller->bShowMouseCursor)
+    {
+        return;
+    }
+
+    if (const ULimbManagerComponent* Limbs = Character->FindComponentByClass<ULimbManagerComponent>();
+        Limbs && Limbs->IsEncounterLifeFormsActive())
     {
         return;
     }

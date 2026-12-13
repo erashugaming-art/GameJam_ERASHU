@@ -87,7 +87,8 @@ void UPondArenaVision::Stop()
     }
     if (USpringArmComponent* Arm = CameraArm.Get())
     {
-        Arm->TargetArmLength = BaseArmLength;
+        const float FormScale = Limbs.IsValid() ? static_cast<float>(Limbs->GetFormCameraScale()) : 1.f;
+        Arm->TargetArmLength = BaseArmLength * FormScale / BaseFormCameraScale;
     }
     if (Widget)
     {
@@ -129,6 +130,7 @@ void UPondArenaVision::UpdateVision()
         }
         CameraArm = Arm;
         BaseArmLength = Arm ? Arm->TargetArmLength : 0.f;
+        BaseFormCameraScale = Limbs.IsValid() ? static_cast<float>(Limbs->GetFormCameraScale()) : 1.f;
         TargetArmLength = BaseArmLength;
     }
     if (!Arm)
@@ -136,9 +138,12 @@ void UPondArenaVision::UpdateVision()
         return;
     }
 
-    const int32 Heads = Limbs.IsValid() ? Limbs->CountMountedType(ELimbType::Head) : 0;
+    const int32 Heads = Limbs.IsValid() ? (Limbs->IsEncounterLifeFormsActive()
+        ? Limbs->CountOwnedType(ELimbType::Head) : Limbs->CountMountedType(ELimbType::Head)) : 0;
     const float Progress = FMath::Min(1.f, Heads * (1.f / FMath::Max(1, Settings.HeadsForMaxZoom)));
-    const float NewLength = BaseArmLength * (1.f + FMath::Max(0.f, Settings.MaxHeadZoomPercent) * .01f * Progress);
+    const float FormScale = Limbs.IsValid() ? static_cast<float>(Limbs->GetFormCameraScale()) : 1.f;
+    const float NewLength = BaseArmLength * FormScale / BaseFormCameraScale
+        * (1.f + FMath::Max(0.f, Settings.MaxHeadZoomPercent) * .01f * Progress);
     if (FMath::IsNearlyEqual(TargetArmLength, NewLength))
     {
         return;

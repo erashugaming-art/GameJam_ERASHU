@@ -22,8 +22,8 @@ struct FPondArenaVisionSettings
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Vision", meta=(ClampMin="0")) float FogPadding = 16.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Vision", meta=(ClampMin="1")) float FogFadeWidth = 200.f;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Vision", meta=(ClampMin="0", ClampMax="1")) float FogOpacity = .94f;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera", meta=(ClampMin="0")) float MaxHeadZoomPercent = 12.f;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera", meta=(ClampMin="1")) int32 HeadsForMaxZoom = 3;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera", meta=(ClampMin="0")) float MaxHeadZoomPercent = 40.f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera", meta=(ClampMin="1")) int32 HeadsForMaxZoom = 10;
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Camera", meta=(ClampMin="0")) float ZoomSeconds = .35f;
 };
 
@@ -53,6 +53,7 @@ private:
     FPondArenaVisionSettings Settings;
     FTimerHandle ZoomTimer;
     float BaseArmLength = 0.f;
+    float BaseFormCameraScale = 1.f;
     float FromArmLength = 0.f;
     float TargetArmLength = 0.f;
     double ZoomStartedAt = 0.;

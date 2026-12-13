@@ -186,6 +186,8 @@ public:
     UFUNCTION(BlueprintPure, Category="Limb") TArray<ULimbSlotComponent*> GetSlots() const;
     UFUNCTION(BlueprintPure, Category="Limb") bool IsSlotOccupied(FName SlotId) const;
     UFUNCTION(BlueprintPure, Category="Limb") FLimbStats GetLimbModifiers() const { return CurrentModifiers; }
+    bool IsEncounterLifeFormsActive() const { return bUseEncounterLifeForms; }
+    double GetFormCameraScale() const { return FormCameraScale; }
     UFUNCTION(BlueprintPure, Category="Limb") bool IsUpgradeOpen() const { return bUpgradeOpen; }
     UFUNCTION(BlueprintPure, Category="Limb") TArray<FLimbData> GetCurrentOptions() const { return Options; }
     TArray<UMeshComponent*> GetActiveFormPreviewMeshes() const;
@@ -217,6 +219,7 @@ private:
     float EncounterBaseCapsuleRadius = 0.f;
     float FormBaseCapsuleRadius = 0.f;
     double FormCameraScale = 1.;
+    double CrabCameraScale = 1.;
     bool bUseCrabCamera = false;
     double FormGroundAdjustment = 0.;
     bool bFormSprinting = false;
@@ -255,6 +258,7 @@ private:
     TSharedPtr<SWidget> LimbCountWidget;
     TWeakObjectPtr<ULocalPlayer> LimbCountPlayer;
     FLimbStats CurrentModifiers;
+    FLimbStats CarriedEncounterModifiers;
     float AppliedSpeedBonus = 0.f;
     float AppliedCapsuleHalfHeight = 0.f;
     int32 SelectedOption = INDEX_NONE;

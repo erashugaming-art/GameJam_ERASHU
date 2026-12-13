@@ -131,6 +131,7 @@ void AEnemyEncounter::BeginPlay()
 
 void AEnemyEncounter::EndPlay(const EEndPlayReason::Type Reason)
 {
+    CompleteAttackFacing();
     GetWorldTimerManager().ClearTimer(PulseHandle);
     GetWorldTimerManager().ClearTimer(BossTimer);
     GetWorldTimerManager().ClearTimer(VictoryTimer);
@@ -811,6 +812,7 @@ void AEnemyEncounter::AutoAttack(ACharacter& Target, double Now)
     int32 TargetsLeft = GetAutoAttackTargetLimit();
     const ELimbLifeForm Form = PlayerLimbs.IsValid()
         ? PlayerLimbs->ActiveLifeForm : ELimbLifeForm::Axolotl;
+    bool bFacingAttackTarget = false;
     for (const FAutoAttackCandidate& Candidate : Candidates)
     {
         ACharacter* Enemy = Candidate.Enemy.Get();
@@ -820,6 +822,16 @@ void AEnemyEncounter::AutoAttack(ACharacter& Target, double Now)
         }
         const FVector Direction = (Enemy->GetActorLocation() - Origin).GetSafeNormal2D();
         const bool bDragon = Form == ELimbLifeForm::WaterDragon;
+        const bool bBubble = Form == ELimbLifeForm::ShoreCrab;
+        const float ProjectileSpeed = bBubble ? 720.f : 1000.f;
+        const float Delay = Form == ELimbLifeForm::TreeFrog ? .17f
+            : FVector::Dist2D(Origin, Enemy->GetActorLocation()) / ProjectileSpeed;
+        if (!bFacingAttackTarget)
+        {
+            BeginAttackFacing(Target, Direction, bDragon ? 1.2f : .55f);
+            bFacingAttackTarget = true;
+        }
+        TWeakObjectPtr<APondAttackVisual> AttackVisual;
         if (APondAttackVisual* Visual = GetWorld()->SpawnActor<APondAttackVisual>(
             Origin, FRotator::ZeroRotator))
         {
@@ -827,7 +839,8 @@ void AEnemyEncounter::AutoAttack(ACharacter& Target, double Now)
                 : Form == ELimbLifeForm::TreeFrog ? EPondAttackVisual::ShortSpray
                 : Form == ELimbLifeForm::ShoreCrab ? EPondAttackVisual::Bubble
                 : EPondAttackVisual::Spit;
-            Visual->Start(&Target, Direction, Mode);
+            Visual->Start(&Target, Direction, Mode, Delay, Enemy->GetActorLocation());
+            AttackVisual = Visual;
         }
         if (bDragon)
         {
@@ -839,17 +852,18 @@ void AEnemyEncounter::AutoAttack(ACharacter& Target, double Now)
         }
         NextPlayerAttackAt = Now + 1.f / FMath::Max(.25f, 1.4f + Bonus.AttackSpeed);
         const float Damage = FMath::Max(1.f, 30.f + Bonus.Damage);
-        const float Speed = Form == ELimbLifeForm::ShoreCrab ? 720.f : 1000.f;
-        const float Delay = Form == ELimbLifeForm::TreeFrog ? .17f
-            : FVector::Dist2D(Origin, Enemy->GetActorLocation()) / Speed;
         TWeakObjectPtr<ACharacter> WeakEnemy(Enemy);
         TWeakObjectPtr<ACharacter> WeakTarget(&Target);
         TWeakObjectPtr<AController> WeakController(PC);
         FTimerHandle ImpactHandle;
-        GetWorldTimerManager().SetTimer(ImpactHandle, [WeakEnemy, WeakTarget, WeakController, Damage]
+        GetWorldTimerManager().SetTimer(ImpactHandle, [WeakEnemy, WeakTarget, WeakController, AttackVisual, Damage]
         {
             if (WeakEnemy.IsValid() && WeakTarget.IsValid() && WeakController.IsValid())
             {
+                if (AttackVisual.IsValid())
+                {
+                    AttackVisual->BurstAt(WeakEnemy->GetActorLocation());
+                }
                 UGameplayStatics::ApplyDamage(WeakEnemy.Get(), Damage, WeakController.Get(),
                     WeakTarget.Get(), nullptr);
             }
@@ -857,6 +871,87 @@ void AEnemyEncounter::AutoAttack(ACharacter& Target, double Now)
         if (--TargetsLeft == 0 || !IsValid(PC) || !IsValid(&Target))
         {
             break;
+        }
+    }
+}
+
+void AEnemyEncounter::BeginAttackFacing(ACharacter& Target, const FVector& Direction, float HoldSeconds)
+{
+    if (Direction.IsNearlyZero())
+    {
+        return;
+    }
+    UCharacterMovementComponent* Movement = Target.GetCharacterMovement();
+    if (!Movement)
+    {
+        return;
+    }
+    if (!GetWorldTimerManager().IsTimerActive(AttackFacingTimer))
+    {
+        bPreviousOrientRotationToMovement = Movement->bOrientRotationToMovement;
+    }
+    Movement->bOrientRotationToMovement = false;
+    bReturningToMovementFacing = false;
+    AttackFacingRotation = Direction.Rotation();
+    GetWorldTimerManager().SetTimer(AttackFacingTimer, this, &ThisClass::UpdateAttackFacing, 1.f / 30.f, true);
+    GetWorldTimerManager().SetTimer(AttackFacingEndTimer, this, &ThisClass::FinishAttackFacing, HoldSeconds, false);
+    UpdateAttackFacing();
+}
+
+void AEnemyEncounter::UpdateAttackFacing()
+{
+    ACharacter* Character = Player.Get();
+    if (!Character)
+    {
+        CompleteAttackFacing();
+        return;
+    }
+    float DesiredYaw = AttackFacingRotation.Yaw;
+    if (bReturningToMovementFacing)
+    {
+        const FVector Velocity = Character->GetVelocity().GetSafeNormal2D();
+        if (Velocity.IsNearlyZero())
+        {
+            CompleteAttackFacing();
+            return;
+        }
+        DesiredYaw = Velocity.Rotation().Yaw;
+    }
+    constexpr float TurnDegreesPerSecond = 360.f;
+    const float NewYaw = FMath::FixedTurn(Character->GetActorRotation().Yaw,
+        DesiredYaw, TurnDegreesPerSecond / 30.f);
+    Character->SetActorRotation(FRotator(0.f, NewYaw, 0.f));
+    if (bReturningToMovementFacing && FMath::Abs(FMath::FindDeltaAngleDegrees(NewYaw, DesiredYaw)) < 2.f)
+    {
+        CompleteAttackFacing();
+    }
+}
+
+void AEnemyEncounter::FinishAttackFacing()
+{
+    if (!GetWorldTimerManager().IsTimerActive(AttackFacingTimer))
+    {
+        return;
+    }
+    GetWorldTimerManager().ClearTimer(AttackFacingEndTimer);
+    bReturningToMovementFacing = true;
+    UpdateAttackFacing();
+}
+
+void AEnemyEncounter::CompleteAttackFacing()
+{
+    if (!GetWorldTimerManager().IsTimerActive(AttackFacingTimer))
+    {
+        return;
+    }
+    GetWorldTimerManager().ClearTimer(AttackFacingTimer);
+    GetWorldTimerManager().ClearTimer(AttackFacingEndTimer);
+    bReturningToMovementFacing = false;
+    if (ACharacter* Character = Player.Get())
+    {
+        if (UCharacterMovementComponent* Movement = Character->GetCharacterMovement())
+        {
+            Movement->bOrientRotationToMovement = bPreviousOrientRotationToMovement;
         }
     }
 }

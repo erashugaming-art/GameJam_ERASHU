@@ -175,6 +175,8 @@ bool FEncounterLifeFormsTest::RunTest(const FString& Parameters)
         return false;
     }
     TestEqual(TEXT("First form"), Manager->GetFormLevel(), 1);
+    TestEqual(TEXT("Starting walk speed is reduced by 41 percent"),
+        Character->GetCharacterMovement()->MaxWalkSpeed, 383.5f);
     const UStaticMeshComponent* Body = Character->FindComponentByClass<UStaticMeshComponent>();
     if (!TestNotNull(TEXT("The encounter body is visible"), Body))
     {
@@ -190,6 +192,14 @@ bool FEncounterLifeFormsTest::RunTest(const FString& Parameters)
     Part.Id = TEXT("Reward");
     Part.Type = ELimbType::Arm;
     Part.StaticMesh = Mesh;
+    Part.Modifiers.Damage = 3.f;
+    Part.Modifiers.Health = 7.f;
+    Part.Modifiers.MovementSpeed = 20.f;
+    Part.Modifiers.AttackSpeed = .1f;
+    FLimbData Head = Part;
+    Head.Id = TEXT("HeadReward");
+    Head.Type = ELimbType::Head;
+    Head.Modifiers.AttackRange = 25.f;
     for (int32 Stage = 1; Stage <= 4; ++Stage)
     {
         const TArray<ULimbSlotComponent*> FormSlots = Manager->GetSlots();
@@ -200,17 +210,29 @@ bool FEncounterLifeFormsTest::RunTest(const FString& Parameters)
         for (int32 Index = 0; Index < FormSlots.Num(); ++Index)
         {
             if (!TestTrue(TEXT("The encounter places a reward in the chosen slot"),
-                Manager->AttachLimb(Part, FormSlots[Index]->GetRuntimeId())))
+                Manager->AttachLimb(Index == 0 ? Head : Part, FormSlots[Index]->GetRuntimeId())))
             {
                 return false;
             }
         }
         TestEqual(TEXT("Transition follows the configured order and stops at Water Dragon"),
             Manager->GetFormLevel(), FMath::Min(Stage + 1, 4));
-        TestEqual(TEXT("Stored and mounted reward history is preserved"), Manager->CountOwnedType(ELimbType::Arm), Stage * 5);
+        TestEqual(TEXT("Arm history is preserved"), Manager->CountOwnedType(ELimbType::Arm), Stage * 4);
+        TestEqual(TEXT("Head history is preserved"), Manager->CountOwnedType(ELimbType::Head), Stage);
+        TestEqual(TEXT("Damage earned before evolution remains active"),
+            Manager->GetLimbModifiers().Damage, Stage * 15.f);
+        TestEqual(TEXT("Health earned before evolution remains active"),
+            Manager->GetLimbModifiers().Health, Stage * 35.f);
+        TestEqual(TEXT("Head range earned before evolution remains active"),
+            Manager->GetLimbModifiers().AttackRange, Stage * 25.f);
+        TestEqual(TEXT("Movement bonuses earned before evolution remain active"),
+            Manager->GetLimbModifiers().MovementSpeed, Stage * 50.f);
+        TestTrue(TEXT("Attack speed earned before evolution remains active"),
+            FMath::IsNearlyEqual(Manager->GetLimbModifiers().AttackSpeed, Stage * .5f, .001f));
     }
     TestTrue(TEXT("Water Dragon completes the encounter form cycle"), Manager->bCampaignComplete);
-    TestEqual(TEXT("Final form retains its mounted rewards"), Manager->CountMountedType(ELimbType::Arm), 5);
+    TestEqual(TEXT("Final form retains its mounted arms"), Manager->CountMountedType(ELimbType::Arm), 4);
+    TestEqual(TEXT("Final form retains its mounted head"), Manager->CountMountedType(ELimbType::Head), 1);
     TestEqual(TEXT("The same possessed actor is retained"), Manager->GetOwner(), static_cast<AActor*>(Character));
     return true;
 }
@@ -512,11 +534,11 @@ bool FLimbSingleTorsoTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Reject occupied slot"), Manager->AttachLimb(*Leg, Root->SlotId));
     TestEqual(TEXT("Mounted limb creates no slots"), Manager->GetSlots().Num(), 1);
     TestEqual(TEXT("Movement bonus applies"), Character->GetCharacterMovement()->MaxWalkSpeed,
-        BaseSpeed + Leg->Modifiers.MovementSpeed);
+        BaseSpeed + Leg->Modifiers.MovementSpeed * LimbMovementSpeedBonusScale);
     Manager->RecalculateCharacterStats();
     TestEqual(TEXT("Recalculation does not raise the character again"), Character->GetActorLocation().Z, RaisedZ);
     TestEqual(TEXT("Recalculation is idempotent"), Character->GetCharacterMovement()->MaxWalkSpeed,
-        BaseSpeed + Leg->Modifiers.MovementSpeed);
+        BaseSpeed + Leg->Modifiers.MovementSpeed * LimbMovementSpeedBonusScale);
     TestTrue(TEXT("Remove the mounted limb"), Manager->RemoveLimb(Root->SlotId));
     TestTrue(TEXT("Removing the leg restores the character height"), FMath::IsNearlyEqual(Character->GetActorLocation().Z, BaseZ, 0.01));
     TestEqual(TEXT("Removing the leg restores the capsule"), Capsule->GetScaledCapsuleHalfHeight(), BaseHalfHeight);

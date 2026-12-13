@@ -122,7 +122,7 @@ FErashuLimbDefinition Definition(const FLimbData &D, bool Selectable)
     L.Name = D.DisplayName.IsEmpty() ? FText::FromString(TypeName(D.Type)) : D.DisplayName;
     L.Description = FText::FromString(D.Description.ToString() +
                                       FString::Printf(TEXT("\nHasar +%.0f · Hız +%.0f · Can +%.0f"), D.Modifiers.Damage,
-                                                      D.Modifiers.MovementSpeed, D.Modifiers.Health));
+                                                      D.Modifiers.MovementSpeed * LimbMovementSpeedBonusScale, D.Modifiers.Health));
     const FText Range = D.GetAttackRangeText();
     if (!Range.IsEmpty())
     {
@@ -443,7 +443,7 @@ FString UErashuLiveLimbWidget::GetLimbCardStats(int32 I) const
     }
     const auto& M = Data->Modifiers;
     return FString::Printf(TEXT("HASAR  %+.0f     HIZ  %+.0f\nCAN  %+.0f     MENZİL  %+.0f\nSALDIRI HIZI  %+.2f"),
-                           M.Damage, M.MovementSpeed, M.Health, M.AttackRange, M.AttackSpeed);
+                           M.Damage, M.MovementSpeed * LimbMovementSpeedBonusScale, M.Health, M.AttackRange, M.AttackSpeed);
 }
 FString UErashuLiveLimbWidget::GetCharacterStatsDisplay(int32 HoverIndex) const
 {
@@ -465,12 +465,14 @@ FString UErashuLiveLimbWidget::GetCharacterStatsDisplay(int32 HoverIndex) const
             if (const auto* Old = Mounted.Find(SlotId))
             {
                 Predicted.Damage -= Old->Data.Modifiers.Damage;
-                Predicted.MovementSpeed -= Old->Data.Modifiers.MovementSpeed;
+                Predicted.MovementSpeed -= Old->Data.Modifiers.MovementSpeed * LimbMovementSpeedBonusScale;
                 Predicted.Health -= Old->Data.Modifiers.Health;
                 Predicted.AttackRange -= Old->Data.Modifiers.AttackRange;
                 Predicted.AttackSpeed -= Old->Data.Modifiers.AttackSpeed;
             }
-            Predicted += Choice.Modifiers;
+            FLimbStats EffectiveChoice = Choice.Modifiers;
+            EffectiveChoice.MovementSpeed *= LimbMovementSpeedBonusScale;
+            Predicted += EffectiveChoice;
             Heading = TEXT("KARAKTER · TAKILIRSA (İLK UYGUN SOKET)");
             bPreview = true;
         }

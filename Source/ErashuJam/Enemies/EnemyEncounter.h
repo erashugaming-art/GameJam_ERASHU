@@ -216,6 +216,11 @@ private:
     TWeakObjectPtr<ACharacter> Player;
     TWeakObjectPtr<ULimbManagerComponent> PlayerLimbs;
     FTimerHandle PulseHandle;
+    FTimerHandle AttackFacingTimer;
+    FTimerHandle AttackFacingEndTimer;
+    FRotator AttackFacingRotation = FRotator::ZeroRotator;
+    bool bPreviousOrientRotationToMovement = true;
+    bool bReturningToMovementFacing = false;
     double NextPlayerAttackAt = 0;
     double DragonBreathEndAt = 0;
     double NextDragonBreathDamageAt = 0;
@@ -244,6 +249,10 @@ private:
     UEnemyHealthLink* ConnectHealth(AActor* Actor, float MissingHealthOverride = 0.f);
     void UpdateEnemy(ACharacter& Enemy, FEnemyState& State, ACharacter& Target, double Now);
     void AutoAttack(ACharacter& Target, double Now);
+    void BeginAttackFacing(ACharacter& Target, const FVector& Direction, float HoldSeconds);
+    void UpdateAttackFacing();
+    void FinishAttackFacing();
+    void CompleteAttackFacing();
     void UpdateDragonBreath(ACharacter& Target, double Now);
     void HandleDamageApplied(AActor* Target, AController* DamageInstigator, float Damage);
     void HandleEnemyDeath(AActor* Actor, AController* DamageInstigator, ACharacter* Enemy);

@@ -94,8 +94,8 @@ constexpr float PickupDistance = 175.f;
 constexpr int32 CampaignSlotCount = 5;
 constexpr double EncounterBodyScale = 1.35;
 constexpr double EncounterGroundClearance = 6.0;
-constexpr float FormWalkSpeed = 650.f;
-constexpr float FormSprintSpeed = 1000.f;
+constexpr float FormWalkSpeed = 383.5f;
+constexpr float FormSprintSpeed = 590.f;
 
 void FitEncounterBody(ACharacter& Character, UMeshComponent& Body)
 {
@@ -404,6 +404,7 @@ bool ULimbManagerComponent::EnableEncounterLifeForms()
     {
         EncounterBaseCapsuleRadius = Character->GetCapsuleComponent()->GetUnscaledCapsuleRadius();
     }
+    CarriedEncounterModifiers = FLimbStats();
     bUseEncounterLifeForms = true;
     if (!ApplyCampaignForm(*Start))
     {
@@ -481,6 +482,7 @@ bool ULimbManagerComponent::ApplyCampaignForm(const ULimbFormData& Form)
         if (bUseEncounterLifeForms)
         {
             ++StoredLimbs.FindOrAdd(Data.Type);
+            CarriedEncounterModifiers += Data.Modifiers;
         }
         else
         {
@@ -532,6 +534,10 @@ bool ULimbManagerComponent::ApplyCampaignForm(const ULimbFormData& Form)
     }
     FormGroundAdjustment = 0.;
     bUseCrabCamera = Form.Form == ELimbLifeForm::ShoreCrab && Form.SkeletalBody != nullptr;
+    if (bUseCrabCamera)
+    {
+        CrabCameraScale = FMath::Max(1.12, FormCameraScale * 1.08);
+    }
     SetupPrototypeTorso(PrototypeTorsoMesh);
     if (ACharacter* Character = Cast<ACharacter>(GetOwner()); Character && PrototypeTorso)
     {
@@ -617,7 +623,7 @@ void ULimbManagerComponent::UpdateFormClearance(ACharacter& Character)
     const FVector Extent = Bounds.GetExtent();
     ApplyFormRadius(Character, FormBaseCapsuleRadius, static_cast<float>(FMath::Min(Extent.X, Extent.Y)));
     const double DesiredCameraScale = bUseCrabCamera
-        ? 0.82 : FMath::Clamp(Extent.GetMax() / 80., 1., 1.55);
+        ? CrabCameraScale : FMath::Clamp(Extent.GetMax() / 80., 1., 1.55);
     if (!FMath::IsNearlyEqual(DesiredCameraScale, FormCameraScale))
     {
         TInlineComponentArray<USpringArmComponent*> CameraArms(&Character);

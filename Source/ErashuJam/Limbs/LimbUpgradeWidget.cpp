@@ -123,7 +123,7 @@ FText FormatModifiers(const FLimbData& Data)
         }
     };
     Add(LOCTEXT("Damage", "Hasar"), Stats.Damage);
-    Add(LOCTEXT("MoveSpeed", "Hareket hızı"), Stats.MovementSpeed);
+    Add(LOCTEXT("MoveSpeed", "Hareket hızı"), Stats.MovementSpeed * LimbMovementSpeedBonusScale);
     Add(LOCTEXT("Health", "Maks. sağlık"), Stats.Health);
     Add(LOCTEXT("AttackSpeed", "Saldırı hızı"), Stats.AttackSpeed);
     const FText Range = Data.GetAttackRangeText();

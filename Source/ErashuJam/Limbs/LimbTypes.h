@@ -4,6 +4,8 @@
 #include "Engine/DataAsset.h"
 #include "LimbTypes.generated.h"
 
+inline constexpr float LimbMovementSpeedBonusScale = 0.5f;
+
 class UStaticMesh;
 class USkeletalMesh;
 class UTexture2D;

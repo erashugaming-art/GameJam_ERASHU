@@ -20,7 +20,9 @@ class ERASHUJAM_API APondAttackVisual : public AActor
 
 public:
     APondAttackVisual();
-    void Start(AActor* Source, const FVector& Direction, EPondAttackVisual Mode);
+    void Start(AActor* Source, const FVector& Direction, EPondAttackVisual Mode,
+        float ImpactSeconds, const FVector& ImpactLocation);
+    void BurstAt(const FVector& Location);
 
 private:
     struct FDrop
@@ -37,6 +39,7 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInterface> ProjectileMaterial;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DynamicMaterial;
     UPROPERTY() TObjectPtr<UNiagaraSystem> TrailSystem;
+    UPROPERTY() TObjectPtr<UNiagaraSystem> BubbleBurstSystem;
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> DropMeshes;
     TWeakObjectPtr<AActor> SourceActor;
     TArray<FDrop> ActiveDrops;
@@ -44,6 +47,9 @@ private:
     FVector SprayDirection = FVector::ForwardVector;
     EPondAttackVisual VisualMode = EPondAttackVisual::Spit;
     float Elapsed = 0.f;
+    float BubbleLifetime = .65f;
+    float BubbleTravelSeconds = .65f;
+    FVector BubbleImpactLocation = FVector::ZeroVector;
 
     void UpdateDrops();
     void EmitDrop();
