@@ -134,6 +134,10 @@ void AEnemyEncounter::EndPlay(const EEndPlayReason::Type Reason)
     GetWorldTimerManager().ClearTimer(PulseHandle);
     GetWorldTimerManager().ClearTimer(BossTimer);
     GetWorldTimerManager().ClearTimer(VictoryTimer);
+    if (ULimbManagerComponent* Limbs = PlayerLimbs.Get())
+    {
+        Limbs->OnStatsChanged.RemoveDynamic(this, &ThisClass::HandleLimbStatsChanged);
+    }
     if (bOwnsEncounter)
     {
         SpawnDirector->Stop();
@@ -195,6 +199,7 @@ bool AEnemyEncounter::ConnectPlayer()
         Previous->OnUpgradeChanged.RemoveDynamic(this, &ThisClass::HandleUpgradeChanged);
         Previous->OnUpgradeFinished.RemoveDynamic(this, &ThisClass::HandleUpgradeFinished);
         Previous->OnEvolutionLimitReached.RemoveDynamic(this, &ThisClass::HandleEvolutionLimitReached);
+        Previous->OnStatsChanged.RemoveDynamic(this, &ThisClass::HandleLimbStatsChanged);
     }
     PlayerLimbs = Target->FindComponentByClass<ULimbManagerComponent>();
     if (!PlayerLimbs.IsValid() && bProvidePrototypeLimbManager)
@@ -218,6 +223,8 @@ bool AEnemyEncounter::ConnectPlayer()
             Limbs->MaxEvolutions = FMath::Max(1, EvolutionsBeforeBoss);
             Limbs->OnEvolutionLimitReached.AddUniqueDynamic(this, &ThisClass::HandleEvolutionLimitReached);
         }
+        Limbs->OnStatsChanged.AddUniqueDynamic(this, &ThisClass::HandleLimbStatsChanged);
+        Link->SetLimbHealthBonus(Limbs->GetLimbModifiers().Health);
     }
     if (LoadedEnemyClass)
     {
@@ -247,6 +254,17 @@ bool AEnemyEncounter::ConnectPlayer()
         StartBossPhase();
     }
     return true;
+}
+
+void AEnemyEncounter::HandleLimbStatsChanged(FLimbStats Modifiers)
+{
+    if (ACharacter* Target = Player.Get())
+    {
+        if (UEnemyHealthLink* Link = Target->FindComponentByClass<UEnemyHealthLink>())
+        {
+            Link->SetLimbHealthBonus(Modifiers.Health);
+        }
+    }
 }
 
 bool AEnemyEncounter::RegisterEnemy(ACharacter* Enemy, const FEncounterEnemyVariant* Variant, int32 ThreatId)

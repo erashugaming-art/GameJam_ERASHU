@@ -27,6 +27,35 @@
 #include "Misc/ScopeExit.h"
 #include "Widgets/SWidget.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEncounterLimbStatsTest, "ErashuJam.Limbs.EncounterRewardStats",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FEncounterLimbStatsTest::RunTest(const FString& Parameters)
+{
+    for (const TCHAR* FormName : {TEXT("DA_ShoreCrab"), TEXT("DA_TreeFrog"), TEXT("DA_WaterDragon")})
+    {
+        const FString Path = FString::Printf(TEXT("/Game/Axolotl/Campaign/%s.%s"), FormName, FormName);
+        const ULimbFormData* Form = LoadObject<ULimbFormData>(nullptr, *Path);
+        if (!TestNotNull(TEXT("Encounter form"), Form))
+        {
+            return false;
+        }
+        TestTrue(TEXT("Form has reward limbs"), !Form->RewardCatalog.IsEmpty());
+        for (const ULimbDataAsset* Asset : Form->RewardCatalog)
+        {
+            if (!TestNotNull(TEXT("Reward limb"), Asset))
+            {
+                return false;
+            }
+            const FLimbStats& Stats = Asset->Data.Modifiers;
+            const int32 StatCount = (Stats.Damage > 0.f) + (Stats.MovementSpeed > 0.f)
+                + (Stats.Health > 0.f) + (Stats.AttackSpeed > 0.f) + (Stats.AttackRange > 0.f);
+            TestTrue(*FString::Printf(TEXT("%s grants multiple stats"), *Asset->GetName()), StatCount >= 2);
+        }
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FCrabLimbAssetsTest, "ErashuJam.Limbs.CrabParts",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 

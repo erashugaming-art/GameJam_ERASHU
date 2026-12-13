@@ -251,6 +251,7 @@ private:
     UFUNCTION() void HandleEnemyEndPlay(AActor* Enemy, EEndPlayReason::Type Reason);
     UFUNCTION() void HandleUpgradeChanged();
     UFUNCTION() void HandleUpgradeFinished(bool bPlaced, FName LimbId);
+    UFUNCTION() void HandleLimbStatsChanged(FLimbStats Modifiers);
     void HandlePlayerDeath(AActor* Actor, AController* DamageInstigator);
     void ShowDefeatScreen(APlayerController* Controller, bool bVictory = false);
     int32 RequiredExperience() const;

@@ -124,6 +124,29 @@ bool UEnemyHealthLink::GetHealth(float& OutCurrent, float& OutMax) const
     return true;
 }
 
+void UEnemyHealthLink::SetLimbHealthBonus(float Bonus)
+{
+    if (!IsValid(Health) || bDead || !FMath::IsFinite(Bonus))
+    {
+        return;
+    }
+    const FNumericProperty* Max = FindFProperty<FNumericProperty>(Health->GetClass(), TEXT("MaxHealth"));
+    const FNumericProperty* Current = FindFProperty<FNumericProperty>(Health->GetClass(), TEXT("CurrentHealth"));
+    if (!Max || !Current || !Max->IsFloatingPoint() || !Current->IsFloatingPoint())
+    {
+        return;
+    }
+    void* MaxValue = Max->ContainerPtrToValuePtr<void>(Health);
+    void* CurrentValue = Current->ContainerPtrToValuePtr<void>(Health);
+    const double OldMax = Max->GetFloatingPointPropertyValue(MaxValue);
+    const double NewMax = FMath::Max(1.0, OldMax + Bonus - AppliedLimbHealthBonus);
+    const double AppliedDelta = NewMax - OldMax;
+    Max->SetFloatingPointPropertyValue(MaxValue, NewMax);
+    Current->SetFloatingPointPropertyValue(CurrentValue, FMath::Clamp(
+        Current->GetFloatingPointPropertyValue(CurrentValue) + AppliedDelta, 1.0, NewMax));
+    AppliedLimbHealthBonus = Bonus;
+}
+
 void UEnemyHealthLink::HandleDamage(AActor*, float Damage, const UDamageType*, AController* Instigator, AActor*)
 {
     if (bDead || !IsValid(Health) || !FMath::IsFinite(Damage) || Damage <= 0.f)
